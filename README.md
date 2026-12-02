@@ -6,7 +6,7 @@ These pages are for the people who call models through the gateway, the administ
 
 A static site: [Fumadocs](https://fumadocs.dev) on Next.js with `output: "export"`, TypeScript and Tailwind CSS v4, served by nginx in a container. Search is Fumadocs' built-in static index, searched in the browser. No tracking, no cookies, no external fonts or CDNs: Inter is self-hosted.
 
-The **API reference** (`content/docs/api/`) is hand-written MDX. Since v0.10.0 the gateway repository also carries OpenAPI 3.1 documents for the inference and management APIs (`docs/openapi/inference.openapi.json` and `docs/openapi/management.openapi.json`, generated from its route policy and checked against its handlers; the gateway doesn't serve them), and from v0.22.0 an SDK inventory (`docs/sdk-inventory/`) and protocol matrix (`docs/protocol-matrix.md`) say what each route accepts, drops and refuses. The reference stays hand-written for its readers; check it against those documents at the release's tag and link to them for the exact per-field detail.
+The **API reference** (`content/docs/api/`) is hand-written MDX. The gateway repository has carried OpenAPI 3.1 documents for both its APIs since v0.10.0 (`docs/openapi/management.openapi.json` and `docs/openapi/inference.openapi.json`, checked against its route inventory and handlers; the gateway doesn't serve them). Its protocol matrix (`docs/protocol-matrix.md`) and, from v0.22.0, its SDK inventory (`docs/sdk-inventory/`) say what each route accepts, drops and refuses. The reference stays hand-written for its readers: check it against those documents at the release's tag, and link to them for per-field detail.
 
 ## Local development
 
