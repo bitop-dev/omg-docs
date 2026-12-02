@@ -87,7 +87,7 @@ Workspace and key budget views show settled spend, holds for requests in progres
 
 The message names the scope (API key or workspace) but never an amount or how much is left. When several layers refuse at once, the narrowest scope is reported.
 
-Callers can also get a retryable `503 scope_busy` (with `Retry-After: 2`) when a burst on one workspace or key makes a request wait more than 1.5 seconds for its turn to be checked. Nothing is charged; it's a sign of one scope sending more at once than it can be admitted, not of a limit you set. The [Admission ceiling](/docs/administration/alerts#admission-ceiling) alert watches for it, and [Scaling](/docs/self-hosting/scaling) explains the ceiling.
+Callers can also get a retryable `503 scope_busy` (with `Retry-After: 2`) when a burst on one workspace or key makes a request wait more than 1.5 seconds for its turn to be checked. Nothing is charged; it's a sign of one scope sending more at once than it can be admitted, not of a limit you set. The [Admission ceiling](/docs/administration/alerts#admission-ceiling) alert tells you when a workspace or key is nearing that point, and [Scaling](/docs/self-hosting/scaling) explains the ceiling.
 
 ## Watching total spend
 

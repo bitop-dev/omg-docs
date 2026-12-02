@@ -3,23 +3,23 @@ title: Admin API tokens
 description: Long-lived, scoped and expiring credentials that let scripts call the management API, how to create and revoke them, and what they can't do.
 ---
 
-From v0.8.0, Platform Admins can create **admin API tokens**: credentials for scripts and automation that call the [management API](/docs/api/management-api), separate from both people's API keys and dashboard sessions. **Admin › Settings › Admin API tokens** lists and manages them.
+Platform Admins can create **admin API tokens**: credentials for scripts and automation that call the [management API](/docs/api/management-api), separate from both people's API keys and dashboard sessions. **Admin › Settings › Admin API tokens** lists and manages them.
 
 Treat them like privileged keys: give each the fewest scopes, the shortest expiry and an IP allowlist.
 
 ## What a token can and can't do
 
 - It calls **platform management routes** under `/api/v1`, within its scopes, with `Authorization: Bearer omg_admin_…`.
-- It can **never** call inference, create or manage inference keys, manage workspace members, reach SCIM, or create, list or revoke admin API tokens. Some newer areas are dashboard-only too: scheduled reports, provider cost reconciliation, route history and change previews, SSO group-mapping previews and access requests.
+- It can **never** call inference, create or manage inference keys, manage workspace members, reach SCIM, or create, list or revoke admin API tokens. Some areas are dashboard-only too: scheduled reports, provider cost reconciliation, route history, change previews, applying a reviewed route change, restoring one and bulk disabling, SSO group-mapping previews, access requests, [access reviews](/docs/administration/access-reviews) and their schedules, [workspace templates](/docs/administration/workspace-templates), and the bulk resolution of unknown costs.
 - It acts as its owner, and only while the owner is an active Platform Admin. Workspace membership, file visibility and personal-workspace privacy still apply exactly as for that person.
 - Everything it changes is in the [audit log](/docs/administration/audit-log) like any other change, with the token's id (`admin_token_id`), and in the [audit export](/docs/self-hosting/audit-export).
 
 | Scope | Label | Allows |
 |---|---|---|
 | `platform:read` | **Read** | Reading platform metadata: users, models, connections, usage and audit history. |
-| `catalog:write` | **Catalog** | Managing connections, models, routes, catalogs, assignments and pricing. |
+| `catalog:write` | **Catalog** | Managing connections, models, routes (including drains, image and PDF input and video options), catalogs, assignments and pricing. |
 | `access:write` | **Access** | Managing users, roles, group mappings, platform workspaces and signing people out. Highly privileged. |
-| `governance:write` | **Governance** | Managing workspace and workspace-type limits, cost centers, alerts and legal holds. |
+| `governance:write` | **Governance** | Managing workspace and workspace-type limits, [guardrail](/docs/administration/guardrails) rules, cost centers, alerts, legal holds and the evidence that resolves an unknown cost. |
 | `settings:write` | **Settings** | Managing the general, privacy, email and storage settings and their tests. Highly privileged. |
 
 A write scope doesn't include reading: a script that reads and then changes something needs **Read** too. Each route needs one particular scope; there is no wildcard.
