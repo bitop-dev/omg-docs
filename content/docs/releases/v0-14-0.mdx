@@ -1,0 +1,94 @@
+---
+title: v0.14.0
+description: Access review campaigns for Team and Project memberships and the Admin and Auditor roles. Tagged but never published; install v0.14.1.
+---
+
+Tagged 2026-11-08. Migrations `0076` to `0079`. **Never published.**
+
+<Callout type="warn" title="There is no v0.14.0 image">
+The `v0.14.0` tag was pushed, but the release workflow's image scan found two HIGH vulnerabilities in zlib in the runtime base image (CVE-2026-85091 and CVE-2026-76844) and stopped before publishing. There is no v0.14.0 image, signature or GitHub release. [v0.14.1](/docs/releases/v0-14-1) is the same code on a patched base image, and the first published 0.14 release: install it instead. Everything on this page applies to v0.14.1.
+</Callout>
+
+Access review campaigns. A Platform Admin starts a one-off review of who belongs to Teams and Projects and who holds the Admin and Auditor roles. Each workspace's owners and admins, or the Platform Admins for platform roles, keep, remove or flag each item, and a removal takes effect at once, exactly as removing the access directly does.
+
+## Access reviews
+
+Platform Admins start a review in **Admin › Access reviews**. It covers memberships of Teams and Projects (all, or up to 50 chosen ones), the Admin and Auditor roles, or both, and is due 1 to 90 days later (14 by default).
+
+- **A snapshot.** Starting a review records the access in effect: manual and group memberships of enabled Teams and Projects (never personal workspaces), and Admin and Auditor role grants (not the User entitlement everyone has), for people who aren't disabled. Access granted later isn't added. An item whose grant is revoked, or whose person or workspace is disabled, stays listed as no longer in effect.
+- **Limits:** up to 20 open reviews and 5,000 items per review. Narrow a large review to some workspaces. Closing a review is manual and final.
+- **Reading.** Platform Admins and Auditors see each review's decision counts and items, and can **Export CSV** (audited).
+
+## Reviewing
+
+Reviewers work in **Review access**, in the workspace sidebar.
+
+- **Who reviews what:** owners and admins review the memberships of their Teams and Projects, Platform Admins review platform roles, and a Platform Admin can assign any item to another eligible reviewer. Nobody reviews their own access. This follows current roles: losing the role removes the item from your list at once. Items no one can decide, such as a sole owner's own membership, show **No reviewer**.
+- **The decisions:**
+  - **Keep.**
+  - **Flag for identity provider,** for access that comes from an SSO group. It only records the flag: change the group at the identity provider.
+  - **Remove,** for manual access. It removes the access at once, through the same path and protections as removing it directly. If that path refuses, for example for a workspace's last owner, nothing is recorded.
+- **Keep and Flag can be changed** while the review is open. **Remove can't be undone.**
+- **Reminders.** Reviewers get an in-app notification when a review with something for them opens, within 24 hours of its due date, and once it's overdue. They're never emailed or sent to webhooks.
+
+<Callout type="warn" title="A removal is real">
+Removing a membership revokes the person's keys in that workspace once no membership remains, and revoked keys never return. Removing someone's **last platform role suspends them at once**: their sessions and keys are revoked, and their personal data is removed after 30 days unless they're reinstated. This is the same as revoking the role directly, and the dashboard's confirmation says so.
+</Callout>
+
+See [Access reviews](/docs/administration/access-reviews) and [Review access](/docs/using/review-access).
+
+## Privacy
+
+- Reviews record people by user id. Platform Admins and Auditors see, per review, who was reviewed, their role and workspace, and who decided each item. The CSV adds names and emails, nothing beyond what they already see in the user directory.
+- Reviews, decisions and reminders are kept indefinitely. They aren't part of a subject export, and **Remove personal data** clears the person's name and email but leaves these records by id, as in the audit log.
+- Review names can't be changed: never put personal data in them.
+
+## Before you upgrade
+
+- **Generated management clients** need the new OpenAPI document: nine new operations (272 in all), a new access review reminder in `GET /api/v1/me/notifications` (`source: "access_review"`), and twelve new `409` reasons starting `access_review_` in the closed `reason` list.
+- **Audit consumers** see new `access_review.*` actions: `created`, `closed`, `exported`, `decided` and `reviewer_assigned`. A removal also records the usual `workspace.manual_membership_revoked` or `role.revoked`.
+
+## Upgrade guide
+
+Four migrations, `0076` to `0079`, and new runtime grants. They create new tables; their foreign keys briefly lock `users`, `workspaces` and the membership and role grant tables, so don't migrate while anything else is writing to the database. Follow these steps with the v0.14.1 image.
+
+<Steps>
+<Step>
+
+### Back up
+
+Back up with `scripts/backup.py` and run `verify`.
+
+</Step>
+<Step>
+
+### Stop every replica
+
+The new release doesn't start on a v0.13.0 schema, and v0.13.0 stops being ready once `0076` has committed. With Helm, scale the Deployment to 0 and suspend any autoscaler.
+
+</Step>
+<Step>
+
+### Migrate and grant
+
+With Helm, `helm upgrade --set migrations.run=true`. Without it, as the migrator, run `open-model-gateway migrate`, then `open-model-gateway grants apply`. If a migration fails after one has committed, fix the cause and run them again with the new release; don't `helm rollback`.
+
+</Step>
+<Step>
+
+### Start and check
+
+Start v0.14.1 by digest, restore the replica count and autoscaler, and wait for `/health/ready` to report `schema: ok`. Run `open-model-gateway grants verify`, then check sign-in and one inference request.
+
+</Step>
+</Steps>
+
+There are no down migrations: going back means restoring the backup into a new database. Coming from an earlier release, first follow the [v0.13.0 upgrade guide](/docs/releases/v0-13-0#upgrade-guide) and the guides it links.
+
+## Known limitations
+
+- With a single Platform Admin, that admin's own role has no reviewer.
+- Keys and service accounts aren't reviewed yet (they are from [v0.15.0](/docs/releases/v0-15-0)).
+- Reviews run once, with no schedule, and nothing happens at the due date: overdue access stays until someone removes it.
+- Flagging group access sends nothing to the identity provider, and removing a manual grant doesn't end access the person also holds through a group.
+- Platform Admins decide workspace memberships only when they're assigned them.

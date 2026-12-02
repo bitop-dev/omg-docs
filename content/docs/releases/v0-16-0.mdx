@@ -1,0 +1,48 @@
+---
+title: v0.16.0
+description: The cause of 503 accounting_unavailable is recorded in a new counter and log line, and the SCIM guide says what to set up before the first push.
+---
+
+Released 2026-11-13. No migrations.
+
+Operators can now see why accounting failed. Otherwise this release reorganizes the gateway's source with no change in behaviour, apart from the target of some log events.
+
+## Why accounting failed
+
+When a request gets `503 accounting_unavailable`, nothing used to say why. Now each failed accounting operation:
+
+- increments the counter `gateway_accounting_failures_total{stage,cause}`, and
+- writes one `WARN` line, `accounting unavailable`, whose only fields are `stage` and `cause`.
+
+`stage` says where it failed (for example the route lookup, getting a database connection, or settlement), and `cause` why: `pool_timeout`, `lock_timeout`, `statement_timeout`, `deadlock`, `read_only_transaction` and others, and for settlement what it was waiting on when its 3-second deadline passed. Both labels are fixed lists, and no SQL, message or identifier is exported or logged.
+
+- **No series exists before the first failure,** so an alert on this counter must treat a missing series as zero.
+- Background accounting is counted too, so the counter can be higher than the number of `accounting_unavailable` answers.
+- There's one log line per failed operation, with no sampling: during a database outage, expect a warning for every failed request, where v0.15.1 logged nothing.
+- The counter is exported with the OTLP metrics too.
+
+See [Metrics and monitoring](/docs/self-hosting/metrics-and-monitoring).
+
+## Before you upgrade
+
+**Some log events have a new target,** because the code that writes them moved: for example `open_model_gateway::identity::session` instead of `open_model_gateway::identity`, and `open_model_gateway::commands::serve` for `gateway listening`. Messages and fields are unchanged, and a prefix filter such as `RUST_LOG=open_model_gateway=info` still matches. Only a filter or query on an exact target needs updating; the [release notes](https://github.com/bitop-dev/open-model-gateway/blob/v0.16.0/docs/releases/v0.16.0.md#behaviour-changes) list each one.
+
+## Upgrade guide
+
+No migrations and no runtime grant changes: the schema stays at `0080`. From v0.15.1, deploy v0.16.0 by digest as a normal rolling update. Going back is a redeploy of the v0.15.1 image.
+
+Coming from an earlier release, first follow the [v0.15.0 upgrade guide](/docs/releases/v0-15-0#upgrade-guide) and the guides it links.
+
+## Also in this release
+
+- **SCIM:** the guide gives the order to follow before the first push: a bootstrap Platform Admin who can sign in, then the SSO group mapping, then the first sync. Live SCIM testing passed once, on v0.9.1, and hasn't been repeated since. See [SCIM](/docs/administration/scim).
+- **Internal restructuring:** the largest source files are split into smaller modules, behind a check that stops files growing back, and every route's authorization is pinned by a snapshot that a test compares.
+
+## Known limitations
+
+- Some failures aren't counted yet: realtime accounting deadlines, the job runner's own database errors, maintenance, and key lookup with an exhausted pool (all counted from [v0.17.0](/docs/releases/v0-17-0)).
+- When `serve` fails during start-up after taking its background job leases, for example on a busy port, it keeps them until they expire, so another replica waits one lease period to run those jobs (fixed in v0.17.0).
+
+## Upgrading
+
+The image is `ghcr.io/ncecere/open-model-gateway:v0.16.0@sha256:b25df46b936db4437ee2d4c403b084510d7a19ec73cbe2325a48c0575e84284d`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.16.0) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.

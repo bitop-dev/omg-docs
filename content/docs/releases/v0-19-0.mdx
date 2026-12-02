@@ -1,0 +1,84 @@
+---
+title: v0.19.0
+description: The first release under the bitop-dev organization, with sturdier gateway-run batch recovery, cancellation and route capacity, scheduled report delivery on current time zone rules, and safer price drafts.
+---
+
+Released 2026-11-23. Migrations `0084` to `0087`.
+
+The first gateway release published under the `bitop-dev` organization. Gateway-run batches keep a cancellation that was acknowledged, recover after a lost database acknowledgement, and keep counting a provider call against its route's capacity after another runner takes the batch over.
+
+## A new image path
+
+The repository is now [bitop-dev/open-model-gateway](https://github.com/bitop-dev/open-model-gateway), and new images publish to `ghcr.io/bitop-dev/open-model-gateway`. The chart's default image repository is the new path.
+
+- **Change the image repository,** not just the tag: an old repository override with the new tag won't find v0.19.0. With Helm, set `image.repository` and `image.digest` together, and do the same for migration jobs and any other gateway workloads. Check your values for an explicit override before upgrading.
+- **The signing identity changes too.** Verify against `https://github.com/bitop-dev/open-model-gateway/.github/workflows/image.yml@refs/tags/v0.19.0`, as shown in the GitHub release.
+- **Releases through v0.18.0 stay where they were,** at `ghcr.io/ncecere/open-model-gateway` with their original identity. They weren't copied or re-signed. Keep that repository and digest for going back.
+
+See [Container and Compose](/docs/self-hosting/container#release-images).
+
+## Gateway-run batches
+
+- **Weighted routing prices each line by the route chosen for it,** so the batch's hold, and whether it fits the budget, can change.
+- **Progress and success follow stored results.** A line counts as done once its result is stored.
+- **Cancelling during a retry wait** stops another provider attempt. If the batch completed before the cancel arrived, the cancel answers `400 batch_not_cancellable`.
+- **After a takeover,** a provider call still running keeps its place against the route's concurrency limit until it's settled or recovered.
+
+See [Batches](/docs/using/batches).
+
+## Also in this release
+
+- **Scheduled reports** reconcile pending deliveries with the time zone rules bundled in the gateway. Reporting periods stay UTC and existing snapshots are kept.
+- **Bedrock Messages** refuses unsupported options before admission. Anthropic streams check the stop reason before reporting success, and translated tool results support the error flag.
+- **OpenRouter price drafts** show an unusable base rate as unknown, refuse catalog entries that are too large, and rank endpoints only by readable prices. A zero-priced cheapest endpoint needs review. Previews never change stored prices.
+
+## Before you upgrade
+
+<Callout type="warn" title="Local endpoint paths with a caret">
+The gateway now uses `url` 2.5.9, which writes a `^` in a path as `%5E`. Local endpoint approvals refuse percent escapes, so **an approval in `GATEWAY_LOCAL_UPSTREAMS` whose path contains `^` stops the new gateway from starting**, whichever way it's spelled. Move such an endpoint before upgrading, on the old version.
+</Callout>
+
+To move one: expose the upstream at a path without a caret, ending in `/v1`, and add its approval beside the old one. Create a new local connection and routes for the models, copying the old routes' residency, priority, weight, prices and batch scheduling settings, and check the batch metrics URL of every route that stays. Verify each new route on its own in a maintenance window, then disable the old one and remove the old approval. The [release notes](https://github.com/bitop-dev/open-model-gateway/blob/v0.19.0/docs/releases/v0.19.0.md#upgrade) give each step. See [Connections](/docs/administration/connections).
+
+- **`bootstrap-dev`** (development only) now needs `GATEWAY_ENV=development` and a TCP database on `127.0.0.1` or `::1`.
+
+## Upgrade guide
+
+Four migrations, `0084` to `0087`, and new runtime grants. `0087` builds an index on every attached month of reservation history: allow time for it. `0084` fences off the old scheduled report worker.
+
+<Steps>
+<Step>
+
+### Fix local approvals
+
+If an approval's path has a `^`, move it first, on the old version (above).
+
+</Step>
+<Step>
+
+### Back up
+
+Stop every replica and batch runner. Back up the database and the file store with `scripts/backup.py`, and run `verify`.
+
+</Step>
+<Step>
+
+### Migrate and grant
+
+With Helm, set the new `image.repository` and `image.digest`, then `helm upgrade --set migrations.run=true`. Without it, as the migrator, run `open-model-gateway migrate`, then `open-model-gateway grants apply`.
+
+</Step>
+<Step>
+
+### Start and check
+
+Start v0.19.0 by digest. Run `open-model-gateway grants verify` and `open-model-gateway budget verify`, and wait for `/health/ready` to report `schema: ok` before letting traffic in.
+
+</Step>
+</Steps>
+
+Going back means restoring the backup into a new database and running the previous image (from `ghcr.io/ncecere/open-model-gateway`) with the matching file store. Before reopening, reapply any key revocations and suspensions made since the backup, and reconcile spend. Coming from an earlier release, first follow the [v0.18.0 upgrade guide](/docs/releases/v0-18-0#upgrade-guide) and the guides it links.
+
+## Upgrading
+
+The image is `ghcr.io/bitop-dev/open-model-gateway:v0.19.0@sha256:7c41e5b45cc8a5cae95fbbc6e4b989afc932e720d264e95a22f2fd10849781ad`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.19.0) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.

@@ -1,0 +1,82 @@
+---
+title: v0.12.0
+description: Members of a Team or Project can request a model for their workspace, and access requests appear in the in-app notifications.
+---
+
+Released 2026-11-05. Migrations `0072` and `0073`.
+
+Self-service access requests are complete. A member of a Team or Project can now ask for a model from the workspace's catalog, and only that workspace's owners and admins decide. Requests to join and requests for models appear in the in-app notifications.
+
+## Request a model for your workspace
+
+- **Who can ask.** A current member of an enabled Team or Project can ask for an enabled model in the workspace's catalogs that the workspace can't use yet. On the workspace's **Models** page, members who can't add models see **Request** on each model that's available to add, then **Requested** while it's pending. A reason is optional.
+- **Who decides.** Only the workspace's owners and admins, in **Workspace Settings › Access requests**, and never the requester. Platform Admins see model requests in **Admin › Access requests** but can't decide them.
+- **Approval** rechecks that the requester is still a member with access to the gateway and that the model is still enabled, in the catalog and not yet usable. If not, the request stays pending. Approving then adds the model exactly as **Add** would. Approving twice never adds it twice.
+- **Limits.** Requests expire after 7 days, can be withdrawn, and share the existing per-person caps with membership requests. Each person can have at most 5 pending model requests per workspace, and each workspace 100; beyond that the answer is `409 model_request_queue_full`. A slot frees when a request is decided or expires.
+- Someone who isn't a member, a personal or disabled workspace, and a model outside the catalog all get the same `404`.
+
+**My requests** shows "Use &lt;model&gt;" or "Join as member", and both queues gain a **Request** column. See [Models](/docs/using/models) and [Teams and Projects](/docs/administration/teams-and-projects).
+
+## Access requests in your notifications
+
+- **Approvers:** owners and admins of a Team or Project see pending requests to join it, or for a model, in **Notifications**. Platform Admins see pending membership requests, which they can decide. These follow your current authority and disappear when you lose it.
+- **Requesters** see their own requests approved, denied or expired in the last 30 days.
+- They count towards the unread badge, and **Open requests** opens the queue that can decide them, or **My requests**.
+- **In-app only.** Request notifications are never emailed or sent to webhooks, and never carry the reason or who asked. The `access_request.*` audit events still reach a configured audit export.
+- **After the upgrade** there's no read state yet, so existing pending requests and the last 30 days of decisions appear unread once.
+
+See [Alerts and notifications](/docs/using/alerts-and-notifications).
+
+## Before you upgrade
+
+- **Access request objects** gain `model_id` and `model_name_at_request`, and `target_kind` can be `model_selection`. Subject exports gain the same fields.
+- **`GET /api/v1/me/notifications`** can return access request events beside alert incidents. They have `source: "access_request"` and a `state` of `pending`, `approved`, `denied` or `expired`. Clients that assumed every item is an alert incident need updating.
+- **`GET /api/v1/me/access-requests`** accepts optional `workspace_id` and `status=pending` filters.
+- **The platform approve and deny routes** refuse model requests with `403`.
+- Regenerate generated management clients from the new OpenAPI document.
+
+## Upgrade guide
+
+Two migrations, `0072` and `0073`, and new runtime grants. `0072` briefly locks the access request tables while it checks them and builds two indexes; they're small.
+
+<Steps>
+<Step>
+
+### Back up
+
+Back up with `scripts/backup.py` and run `verify`.
+
+</Step>
+<Step>
+
+### Stop every replica
+
+v0.12.0 doesn't start on a v0.11.0 schema, and v0.11.0 stops being ready once `0072` has committed. With Helm, scale the Deployment to 0 and suspend any autoscaler.
+
+</Step>
+<Step>
+
+### Migrate and grant
+
+With Helm, `helm upgrade --set migrations.run=true`. Without it, as the migrator, run `open-model-gateway migrate`, then `open-model-gateway grants apply`. If a migration fails after one has committed, fix the cause and run them again with v0.12.0; don't `helm rollback`.
+
+</Step>
+<Step>
+
+### Start and check
+
+Start v0.12.0 by digest, restore the replica count and autoscaler, and wait for `/health/ready` to report `schema: ok`. Run `open-model-gateway grants verify`, then check sign-in and one inference request.
+
+</Step>
+</Steps>
+
+There are no down migrations: going back means restoring the backup into a new database. Coming from an earlier release, first follow the [v0.11.0 upgrade guide](/docs/releases/v0-11-0#upgrade-guide) and the guides it links.
+
+## Known limitations
+
+- Reviewed onboarding templates for Teams and Projects are planned (they arrive in [v0.13.0](/docs/releases/v0-13-0)).
+- The [v0.11.0 limitations](/docs/releases/v0-11-0#known-limitations) still apply.
+
+## Upgrading
+
+The image is `ghcr.io/ncecere/open-model-gateway:v0.12.0@sha256:236dafcdf5cb6d182756f3deae552622f8731ad4946669e888e2dbe712128a8b`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.12.0) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.

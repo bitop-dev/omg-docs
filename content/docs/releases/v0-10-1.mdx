@@ -1,0 +1,49 @@
+---
+title: v0.10.1
+description: /v1/messages accepts the Anthropic API version current SDKs send, oversized Chat Completions and Responses bodies get the shared 413 error, and authentication storage failures answer 503.
+---
+
+Released 2026-11-03. No migrations.
+
+A patch release after [v0.10.0](/docs/releases/v0-10-0). Nothing that succeeded on v0.10.0 is refused now: the Anthropic version change only accepts requests that were refused before, and the other changes affect error responses.
+
+## Current Anthropic SDKs work with `/v1/messages`
+
+`/v1/messages` now accepts `anthropic-version: 2026-10-21`, the version the current Anthropic SDK majors send by default (for example `@anthropic-ai/sdk` 1.x and Python `anthropic` 2.x), as well as `2023-06-01`. Any other value, a repeated header or a missing one is still `400`. It was tested with the official TypeScript SDK 1.4.0; the other SDKs weren't tested.
+
+- **Under `2026-10-21`, `temperature`, `top_p` and `top_k` are refused** with `400` naming the field and the version, even at a default value or `null`, as Anthropic's own API does. Keep requests that need them on `2023-06-01`.
+- **A `system`-role message in `messages` is refused** with `400` under both versions, as before. Put the system prompt in the top-level `system` field.
+- Native Anthropic routes still send `2023-06-01` upstream: an accepted request means the same under either version. Batch lines for `/v1/messages` keep the `2023-06-01` rules.
+
+See [Messages](/docs/api/messages).
+
+## Error changes
+
+- **Chat Completions and Responses** answer an oversized streamed body (no `Content-Length`) with the shared OpenAI `413` error, code `payload_too_large`, like the other inference routes. They used `invalid_request_error`. A declared `Content-Length` over the limit is still the plain-text `413`.
+- **Authentication storage failures answer `503`, not `500`.** When the database fails while a management request is authenticated, or during sign-in or sign-out, the gateway answers `503` with `{"error":"Authentication service unavailable"}`, the status every other management storage failure answers. A failed sign-out hasn't revoked the session, so retry it. A failure during the sign-in callback needs a fresh sign-in.
+
+## Before you upgrade
+
+- **Monitoring** that treated a management `500 Authentication service unavailable` as the database-outage signal now sees `503`. The same body with `500` now means only that the operating system's random-number generator failed during sign-in.
+- **Log alerts:** an admin-token authentication storage failure no longer logs the error line `admin token authentication database lookup failed`. It logs the sanitized `management storage error` warning, like every other storage failure, and session, sign-in and sign-out failures now log it too.
+- **Generated clients** see the management API's authentication `500` replaced by `503`, and the inference `anthropic-version` header become an enum of both versions.
+
+## Upgrade guide
+
+No migrations and no runtime grant changes: the schema still ends at `0068`. From v0.10.0, replace the image and chart, and restart with the normal drain.
+
+Coming from an earlier release, first follow the [v0.10.0 upgrade guide](/docs/releases/v0-10-0#upgrade-guide) and the guides it links.
+
+## Also in this release
+
+- **Workspace-wide visibility of batches** shows ordinary members the key names on other members' batch rows; the keys list stays filtered. This was already the behaviour, and is now documented.
+- **Faster local checks.** The full local test gates run in about half the time.
+- **Dependencies:** the SDK tests use `@anthropic-ai/sdk` 1.4.0. It is installed only to build and test, never in the runtime image. No runtime dependency or base image changed.
+
+## Known limitations
+
+The [v0.10.0 limitations](/docs/releases/v0-10-0#known-limitations) still apply, except the one about current Anthropic SDKs, which this release fixes.
+
+## Upgrading
+
+The image is `ghcr.io/ncecere/open-model-gateway:v0.10.1@sha256:06cafd681326e733ff036724718822cf834d1b582aaf81434948d2d7eb4a2c9a`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.10.1) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.
