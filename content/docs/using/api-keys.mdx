@@ -42,7 +42,7 @@ The dialog also shows the two addresses to use the key with: the **OpenAI-compat
 
 ## The key list and key page
 
-**API keys** lists your keys with their status (**Active**, **Disabled**, **Expired** or **Revoked**), when they were last used and what they have spent. Workspace admins and owners see every key in the workspace; members see their own. Filter by status, or by **Safety: Needs attention** to see keys with [safety findings](#key-safety).
+**API keys** lists your keys with their status (**Active**, **Disabled**, **Expired** or **Revoked**), when they were last used (guardrail detector calls made for the key's requests count as use) and what they have spent. Workspace admins and owners see every key in the workspace; members see their own. Filter by status, or by **Safety: Needs attention** to see keys with [safety findings](#key-safety).
 
 Open a key for its own page:
 
@@ -73,7 +73,7 @@ Who can do what:
 - A disabled key can't be rotated; enable it first.
 - A revoked key never works again, even if its owner regains access later.
 
-Keys are also revoked automatically when their holder loses access: a person who loses their platform role or their membership of a Team or Project loses their keys there. Service-account keys are revoked when the service account is disabled, and enabling it again does not bring them back.
+Keys are also revoked automatically when their holder loses access: a person who loses their platform role or their membership of a Team or Project loses their keys there. A Team or Project key can also be revoked by its workspace's owners and admins in an [access review](/docs/using/review-access). Service-account keys are revoked when the service account is disabled, and enabling it again does not bring them back.
 
 ## Expiry
 

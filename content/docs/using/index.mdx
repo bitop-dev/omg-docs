@@ -18,6 +18,9 @@ These pages are for everyone with a platform role: people who create keys and ca
   <Card title="Models" href="/docs/using/models">
     The models your workspace can use, their prices, and comparing them.
   </Card>
+  <Card title="Guardrails" href="/docs/using/guardrails">
+    What rules check in your requests, what a refused or changed request looks like, and adding workspace rules.
+  </Card>
   <Card title="Logs" href="/docs/using/logs">
     Requests, generations and sessions, with timing, tokens and cost. Never prompts.
   </Card>
@@ -28,10 +31,10 @@ These pages are for everyone with a platform role: people who create keys and ca
     Weekly or monthly cost reports for a workspace, with an email link when each is ready.
   </Card>
   <Card title="Alerts and notifications" href="/docs/using/alerts-and-notifications">
-    Budget, spend, error-rate and batch alerts, key-expiry reminders, in the dashboard and by email.
+    Budget, spend, error-rate and batch alerts, key-expiry reminders, access requests and review reminders, in the dashboard and by email.
   </Card>
   <Card title="Files" href="/docs/using/files">
-    Upload, list and download files with the OpenAI Files API.
+    Upload files with the OpenAI Files API, reference them in requests, and the videos the gateway keeps.
   </Card>
   <Card title="Batches" href="/docs/using/batches">
     Run thousands of requests as one job, for any model.
@@ -40,10 +43,13 @@ These pages are for everyone with a platform role: people who create keys and ca
     Speech-to-speech sessions over a WebSocket.
   </Card>
   <Card title="Workspace settings" href="/docs/using/workspace-settings">
-    Members, invitations, access requests, who sees files and batches, service accounts, limits, access, alerts and the workspace's audit log.
+    Members, invitations, access requests, who sees files and batches, service accounts, limits, access, guardrails, alerts and the workspace's audit log.
   </Card>
   <Card title="Joining a Team or Project" href="/docs/using/joining-a-workspace">
     Ask to join a discoverable Team or Project, follow your requests, and accept invitations.
+  </Card>
+  <Card title="Review access" href="/docs/using/review-access">
+    Keep or remove the memberships and keys you're asked to review in an access review.
   </Card>
   <Card title="Your profile" href="/docs/using/your-profile">
     Where you're signed in, how long sessions last, and downloading your data.
@@ -58,4 +64,4 @@ These pages are for everyone with a platform role: people who create keys and ca
 4. Point the OpenAI or Anthropic SDK at the base URL shown with your key (under **Calling the API**), use the key, and use the model's name.
 5. Watch **Logs** and **Usage & costs** to see what your requests did and what they cost.
 
-If a model you need isn't there, ask your workspace's admin (for a Team or Project) or a Platform Admin (for your personal workspace). To work in a Team or Project you aren't in yet, [ask to join it](/docs/using/joining-a-workspace).
+If a model you need isn't there, choose **Request** on it in a Team or Project, or ask your workspace's admin; for your personal workspace, ask a Platform Admin. To work in a Team or Project you aren't in yet, [ask to join it](/docs/using/joining-a-workspace).
