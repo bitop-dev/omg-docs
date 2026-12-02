@@ -3,7 +3,7 @@ title: Security
 description: What Open Model Gateway does to protect credentials, data and money, the threat model and its residual risks, and what remains the operator's job.
 ---
 
-v0.6.0 was Open Model Gateway's security release: one outbound address policy, sign-in limits and idle sessions, security headers, final revocations, separate SMTP allowlists, an audit export to a SIEM and a published threat model. Later releases tightened it: reserved credential names and an explicit authorization policy for every route (v0.7.0), one credential per management request (v0.8.0), refused special-use local approvals and no temporary tables for the runtime role (v0.9.0), and a refreshed runtime image (v0.9.1). These are the project's own changes, not an independent security review.
+v0.6.0 was Open Model Gateway's security release: one outbound address policy, sign-in limits and idle sessions, security headers, final revocations, separate SMTP allowlists, an audit export to a SIEM and a published threat model. Later releases tightened it: reserved credential names and an explicit authorization policy for every route (v0.7.0), one credential per management request (v0.8.0), refused special-use local approvals and no temporary tables for the runtime role (v0.9.0), a refreshed runtime image (v0.9.1), a database-enforced reservation lifecycle and input guardrails (v0.20.0), response guardrails (v0.21.0), and bounded connections with cleartext HTTP/2 refused (v0.22.0). These are the project's own changes. Each security-relevant change gets two separate reviews, one of them adversarial, inside the project; no independent external review is planned.
 
 ## What the gateway does
 
@@ -18,7 +18,8 @@ v0.6.0 was Open Model Gateway's security release: one outbound address policy, s
 
 **Data**
 
-- Prompts and responses are never stored or logged. Logs, metrics, audit entries and alerts hold metadata only.
+- Prompts and responses are never stored or logged. Logs, metrics, audit entries and alerts hold metadata only. Guardrail decisions record the rule and a count, never the matched text.
+- [Guardrails](/docs/administration/guardrails) (from v0.20.0) can block or redact secrets and personal data in requests, and from v0.21.0 check responses. A System One or LLM judge rule sends the checked text to a model in your catalog, as a billed request.
 - Files the gateway keeps are encrypted with per-object keys before any backend sees them.
 - Personal workspaces' keys and requests are private to their owner, Platform Admins included.
 - In Teams and Projects, files, batches and videos are per user by default ([below](#files-batches-and-videos-in-shared-workspaces)).
@@ -29,6 +30,8 @@ v0.6.0 was Open Model Gateway's security release: one outbound address policy, s
 - Cloud providers are reached over HTTPS at fixed addresses. Self-hosted servers only at approved, IP-pinned addresses, and from v0.9.0 never in a range the outbound policy refuses elsewhere.
 - No redirects are followed, proxy environment variables are ignored, and nothing is retried implicitly. From v0.6.0 this includes the sign-in client.
 - Upstream bodies, frames and responses have size limits.
+- From v0.22.0 the gateway bounds its own connections: a request head must arrive in 30 seconds, idle and stalled connections are closed, open connections are capped, and only HTTP/1 is served ([Connection bounds](/docs/self-hosting/configuration#connection-bounds)). Before, a client could hold connections until the process ran out of file descriptors.
+- From v0.20.0 every JSON body is bounded in what it parses into, before it's parsed.
 
 **Sign-in and the dashboard**
 
@@ -45,7 +48,7 @@ v0.6.0 was Open Model Gateway's security release: one outbound address policy, s
 
 - Integer micro-dollar arithmetic with no floating point. Prices are immutable versions pinned to each request.
 - Every request is admitted, held and settled durably in PostgreSQL before and after it runs, across replicas.
-- Unknown cost is never treated as zero, and holds are never deleted to make numbers fit.
+- Unknown cost is never treated as zero, and holds are never deleted to make numbers fit. From v0.20.0 the database itself refuses any change to a settled reservation.
 - From v0.7.2, a request that every usable Anthropic or Bedrock route would always reject is refused before admission, so repeating it can't tie up a workspace's budget with holds. From v0.9.0, creating and rotating keys is limited per person and per workspace ([Key issuance limits](/docs/administration/limits-and-budgets#key-issuance-limits)).
 
 **The database**
@@ -118,19 +121,20 @@ Either way, only the creator, an owner or admin, or a service-account key may de
 - **Dependencies.** Every change runs `cargo-deny` over the Rust dependencies (known advisories, unmaintained or yanked crates, licences, and crates.io as the only source) and an audit of the production npm dependencies, where high and critical advisories fail the build. The few advisories that are deliberately ignored are listed in the repository's `deny.toml` with the reason.
 - **Code scanning.** CodeQL analyses the TypeScript and Rust code on every change and weekly.
 - **Pinning.** From v0.6.0 every GitHub Action in CI is pinned by commit SHA and every build image in the `Dockerfile` by digest. `npm run test:supply-chain` fails CI on any that isn't.
-- **Updates.** Dependabot opens weekly grouped updates for Rust crates, npm packages, GitHub Actions and the image's base images; security updates arrive on their own. Recent security fixes: rustls 0.23.46 in v0.6.0 (RUSTSEC-2026-0346 to -0349); in v0.6.1, the bundled TLS roots drop the distrusted emSign intermediates (RUSTSEC-2026-0381, -0382); in v0.9.1, a Debian 13 runtime with OpenSSL fixed for CVE-2026-84782. RUSTSEC-2026-0387 (`crypto-bigint`, reached only through ID-token signature checks with public keys) is a documented exception in `deny.toml`.
+- **Updates.** Dependabot opens weekly grouped updates for Rust crates, npm packages, GitHub Actions and the image's base images; security updates arrive on their own. Each update is reviewed like code. Recent security fixes: rustls 0.23.46 in v0.6.0 (RUSTSEC-2026-0346 to -0349); in v0.6.1, the bundled TLS roots drop the distrusted emSign intermediates (RUSTSEC-2026-0381, -0382); in v0.9.1, a Debian 13 runtime with OpenSSL fixed for CVE-2026-84782; in v0.14.1, a runtime base with zlib fixed for CVE-2026-85091 and CVE-2026-76844; in v0.15.1, newer sign-in and AWS libraries that remove three advisory exceptions; in v0.20.0, a runtime base with `libzstd` fixed for CVE-2026-124851. One exception remains in `deny.toml`: RUSTSEC-2023-0071 (`rsa`, used only to check ID-token signatures with public keys, with no fixed release).
 - **Toolchain.** From v0.9.0 the Rust compiler is pinned to one exact version for CI and both image builds.
-- **Images.** Release images are built and scanned in jobs without registry write access; only jobs restricted to pinned, checksum-verified tools tag and sign the exact verified digest (from v0.7.0, tightened in v0.9.1). Fixable high and critical findings block the release. Images carry an SBOM and build provenance and are [signed with cosign](/docs/self-hosting/container#release-images).
+- **Images.** Release images are built and scanned in jobs without registry write access; only jobs restricted to pinned, checksum-verified tools tag and sign the exact verified digest (from v0.7.0, tightened in v0.9.1). Fixable high and critical findings block the release, as they did for v0.14.0, and from v0.15.1 pull requests run the same scan on the candidate image. Images carry an SBOM and build provenance and are [signed with cosign](/docs/self-hosting/container#release-images).
+- **Secrets.** From v0.17.0 CI scans every commit for committed secrets, and from v0.20.0 a weekly job scans the whole history.
 
 These checks find known issues in what the project depends on. They are not a security review of the gateway itself.
 
 ## The threat model
 
-The repository's [threat model](https://github.com/bitop-dev/open-model-gateway/blob/v0.10.0/docs/threat-model.md) lists threats by area (tenancy, keys and sessions, sign-in, SCIM, accounting, provider credentials and egress, file store, caches, batches and realtime, the dashboard, supply chain, operator actions, audit and retention). For each it names the code and tests that address it, and what remains. It is not a certification or a penetration test.
+The repository's [threat model](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/threat-model.md) lists threats by area (tenancy, keys and sessions, sign-in, SCIM, accounting, provider credentials and egress, file store, caches, batches and realtime, the dashboard, supply chain, operator actions, audit and retention). For each it names the code and tests that address it, and what remains. It is not a certification or a penetration test.
 
 ### Residual risks
 
-Open items from its gaps table, as of v0.10.0:
+Open items from its gaps table, as of v0.22.0:
 
 - There is no secret manager integration: every replica holds every secret.
 - The SCIM token is one static secret, and it can grant roles that groups are mapped to, including admin.
@@ -140,11 +144,11 @@ Open items from its gaps table, as of v0.10.0:
 - Each unknown but well-formed key costs a database query, and there is no per-client rate limit on inference.
 - The realtime browser subprotocol carries the key in a request header.
 - Branch images aren't signed, and nothing checks image signatures at deploy time.
-- Live acceptance against a real identity provider and SCIM client isn't done.
-- Prompt injection and output content aren't checked: guardrails are designed, not built.
+- Live acceptance against a real identity provider and SCIM client passed once, with Authentik on v0.9.1, and hasn't been repeated.
+- Guardrails can't read images, PDFs, audio or realtime events, and a model-based rule can be steered into a clean verdict.
 - Invitation-code handling hasn't been reviewed, and "prompts are never stored" rests on the schema alone, with no test that asserts it.
 
-Most of these are for the independent security review, which is still open.
+No independent external security review is planned: the project closed it as not planned on 2026-11-24, and most of these residual risks stand as accepted.
 
 ## What is yours to do
 
@@ -153,7 +157,9 @@ Most of these are for the independent security review, which is still open.
 - **Secrets.** Keep provider keys, the SCIM token, file-store keys, the audit export and webhook signing secrets, collector headers and database passwords in a secret manager; rotate them; never put them in `VITE_*` variables or images. Give each its own variable.
 - **Admin API tokens.** Treat them like privileged keys: the narrowest scopes, short expiry and an IP allowlist. Keep two Platform Admins, and keep `default_transaction_isolation` at `read committed`.
 - **Alert webhook receivers.** Check the signature in constant time, reject timestamps more than 300 seconds off, and drop duplicates by delivery id ([Alerts](/docs/administration/alerts#webhooks)).
-- **The metrics listener.** Keep it private.
+- **The metrics listener.** Keep it private: reachable only by probes and scrapers. From v0.22.0 it also answers liveness, and anything that can reach it can hold its 32 connections and fail liveness.
+- **Your proxy.** Keep its idle timeout to the gateway under 120 seconds and speak HTTP/1.1 to it. Rate limits and client-side timeouts remain the proxy's job.
+- **Guardrail detector models.** A System One or LLM judge rule sends the text it checks to its model's provider. Choose those models with the same care as any other route.
 - **The audit log.** Stream it off the host with the [audit export](/docs/self-hosting/audit-export), and alert on gaps and silence at the receiver.
 - **Backups.** Encrypt them (`--encrypt-to`), store them off the host, and drill restores. See [Backups and restore](/docs/self-hosting/backups-and-restore).
 - **People.** Without SCIM, group removals arrive only at sign-in: suspend people, or sign them out everywhere, when access must end now. Keep two Platform Admins.
@@ -161,7 +167,7 @@ Most of these are for the independent security review, which is still open.
 
 ## Known limits
 
-As of v0.10.0: there is no certified capacity number; IdP-initiated (back-channel or front-channel) logout isn't implemented; syslog audit messages aren't signed, and OTLP has no client-certificate option; admin API token attempt records aren't exported to a SIEM; guardrails aren't built; the Helm chart is beta. SCIM is accepted against Authentik only (not Okta or Entra), an independent security review is still open, and the software is not accepted for production. Treat a deployment as a pilot until you have covered these for your environment.
+As of v0.22.0: there is no certified capacity number; IdP-initiated (back-channel or front-channel) logout isn't implemented; syslog audit messages aren't signed, and OTLP has no client-certificate option; admin API token attempt records aren't exported to a SIEM; external guardrail detectors aren't built; the Helm chart is beta. SCIM is accepted against Authentik only (not Okta or Entra), no independent external security review is planned, and the software is not accepted for production. Treat a deployment as a pilot until you have covered these for your environment.
 
 ## Reporting a vulnerability
 
