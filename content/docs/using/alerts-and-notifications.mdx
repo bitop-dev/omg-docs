@@ -1,13 +1,19 @@
 ---
 title: Alerts and notifications
-description: Budget, spend-spike, error-rate and batch alerts for a workspace, built-in personal budget alerts, key-expiry reminders, aged-hold alerts, the notification bell and email.
+description: Budget, spend-spike, error-rate and batch alerts for a workspace, built-in personal budget alerts, key-expiry reminders, aged-hold alerts, access requests and review reminders in the notification bell, and email.
 ---
 
 Alerts tell people when a budget fills up, spend jumps, requests start failing, a batch fails or stalls, a key is about to expire or a cost has stayed unknown too long. They only notify: a budget is enforced whether or not an alert exists.
 
 ## Notifications
 
-The bell in the top bar shows how many alerts are unread. **Notifications** lists your alerts from the last 90 days, newest first. **Show** switches between **All** and **Unread**, and **Mark all read** marks them read for you only.
+The bell in the top bar shows how many notifications are unread. **Notifications** lists, newest first:
+
+- your alerts from the last 90 days;
+- access requests: requests to join a Team or Project, or for a model in it, that you can decide (with **Open requests**), and your own requests once approved, denied or expired, for 30 days (see [Joining a Team or Project](/docs/using/joining-a-workspace));
+- access review reminders, for each open review in which you still have something to decide (with **Open review**, see [Review access](/docs/using/review-access)).
+
+Access requests and review reminders appear in the app only: they are never emailed or sent to webhooks. **Show** switches between **All** and **Unread**, and **Mark all read** marks them read for you only.
 
 <Screenshot slot="notifications" />
 
@@ -50,7 +56,7 @@ Owners and admins of a Team or Project manage rules in **Settings › Alerts**. 
 |---|---|
 | **Budget** | Spend in a budget's current window reaches one of up to five percentages (50%, 80% and 100% by default). Choose which layers to watch: the type default or override, the workspace's own budgets, and each key's. |
 | **Spend spike** | Spend in the last hour is at least a chosen multiple of the hourly average over the 7 days before, and above a minimum amount. |
-| **Error rate** | The share of failed requests in a window (5 to 1,440 minutes) reaches a percentage, with at least a minimum number of finished requests. |
+| **Error rate** | The share of failed requests in a window (5 to 1,440 minutes) reaches a percentage, with at least a minimum number of finished requests. Guardrail detector calls aren't counted; a request refused because a guardrail rule couldn't run counts as failed. |
 | **Batch failed** | A batch ended failed or expired. One alert per batch, closed 24 hours later. |
 | **Batch stalled** | An unfinished batch made no progress for a chosen time (5 to 1,440 minutes). Time spent waiting for capacity on its routes doesn't count. |
 
