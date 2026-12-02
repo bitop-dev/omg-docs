@@ -1,0 +1,113 @@
+---
+title: v0.21.0
+description: Guardrails redact, read responses, ask System One and LLM-judge models, and block or stop output. Finished videos are stored, OpenRouter serves video, image edits arrive, and requests can reference uploaded files.
+---
+
+Released 2026-11-29. Migrations `0100` to `0106`.
+
+Guardrails grow from input checks into a full set: redaction, a choice for content a rule can't read, rules on responses, model-based detectors (System One and an LLM judge), and blocking or stopping a response. Finished videos are stored in the gateway, OpenRouter serves video, image edits arrive with their own token rate, and Chat Completions and Responses can reference uploaded images, PDFs and text files.
+
+No paid or live provider call was made for anything in this release: every provider path was tested against mock servers.
+
+## Guardrails
+
+- **Redact.** A rule with the **Redact** action replaces what it finds with a placeholder such as `[REDACTED:EMAIL_1]` before the request is sent, so the provider never sees the value. It covers user text by default (or only the latest turn, or user text and tool results). It never changes assistant turns, tool calls or system text, and nothing maps a placeholder back, so replies may contain them. Redaction keeps a conversation's resent history identical, so provider prompt caching keeps working.
+- **Content a rule can't read.** A Block rule still refuses images, audio and documents by default, but a rule can now let them through unread (recorded as skipped), while the text beside them is still checked. A workspace can make that stricter, never looser.
+- **Rules on responses.** A rule can **Monitor** responses (it reads text, shown reasoning and tool calls after the response, without changing it), **Block** them (nothing reaches the client until the response has ended and passed), or, for pattern rules, **Stop** a stream at its first finding (text is sent a little behind what was read). A blocked or stopped response is still charged, and its error says not to retry.
+- **Model-based detectors.** Platform layers can add **System One** rules (moderation, prompt injection, personal data) and **LLM judge** rules with built-in rubrics or one of their own, on input and on responses. Each check is a **billed detector call** to a model in your catalog, charged to the requesting key and counted against its limits, also when the request is then refused. Workspaces can make these rules stricter but not add them, and they don't run while text must stay inside the gateway.
+- **In the dashboard,** the rule dialog explains what each scope reads, what each check costs and where the text goes. Logs list detector calls on their parent request; detector calls aren't counted as client requests, but their spend is.
+
+<Callout type="warn" title="Rules written before this release now run">
+v0.20.0 couldn't run rules stored with other settings (model rules, response modes, redaction), and failed them under their own error setting. From this release they're enforced, including billed detector calls. Before upgrading, list the stored rules in **Admin › Settings › Guardrails** and each Team and Project's Guardrails tab, and remove any you don't want enforced.
+</Callout>
+
+See [Guardrails](/docs/administration/guardrails) and [Guardrails for users](/docs/using/guardrails).
+
+## Videos
+
+- **Finished videos are stored in the gateway,** encrypted in the file store, and counted toward the workspace's storage. `/content` serves the stored copy for the retention period (7 days by default). A video reads `in_progress` until its copy is stored.
+- **Turn on video outputs first.** Creating a video needs a file store with **Video outputs** allowed in the Storage card of **Admin › Settings › Data & privacy** (off by default); until then, `POST /v1/videos` answers `400 video_storage_unavailable`.
+- **OpenRouter serves video,** charged at the cost OpenRouter reports.
+- **Deleting a video** removes the gateway's copy and record first; deleting the server's copy is best effort.
+
+See [Videos](/docs/api/videos) and [Settings](/docs/administration/settings).
+
+## Image edits and uploaded files
+
+- **Image edits.** `POST /v1/images/edits` on OpenAI `gpt-image-*` routes, with images inline or by `file_id`. An edit needs a price with an **Image input tokens** line; without it, edits are refused with `image_edit_not_priced` and generation is unchanged. See [Images](/docs/api/images).
+- **Files by `file_id`.** Chat Completions and Responses can reference an uploaded image, PDF or UTF-8 text file. PDFs go only to OpenAI, Anthropic and Bedrock routes with **PDF documents** turned on (off by default). A file the key can't see is always `400 file_not_found`. Each key can read at most `GATEWAY_FILE_INPUT_READS_PER_KEY_PER_MINUTE` stored files a minute per replica. See [Files](/docs/using/files).
+
+## Also in this release
+
+- **Admission re-checks residency,** so a residency change made after a request was planned still applies to it, and a failover never leaves the first attempt's residency.
+- **The admission gate is shared fairly between workspaces:** a freed slot goes to the waiting workspace holding the fewest. A busy workspace may now wait longer, and be shed with `503 scope_busy`, where before it was served first.
+
+## Before you upgrade
+
+- **Remove guardrail rules you don't want enforced** (above). A layer's save refuses to drop a stored rule the API can't write back, so remove such a rule with SQL.
+- **Videos completed before the upgrade** are no longer served: `/content` answers `410 video_output_unavailable` with `reason: completed_before_storage`. Videos still running at the upgrade are stored.
+- **A video route whose price charges tokens** now refuses video requests (`400 video_price_charges_tokens`): mark the price's token lines not applicable.
+- **Counts change:** Logs, Usage, Home and reports count client requests only; spend, holds and tokens include detector calls.
+- **A native batch** is refused at creation under a response Block or Stop rule; run it in the gateway instead.
+- **New settings**, each checked at startup: `GATEWAY_GUARDRAIL_MAX_CONCURRENT` (32), `GATEWAY_GUARDRAIL_MAX_OUTPUT_BYTES` (4 MiB), `GATEWAY_GUARDRAIL_HELD_OUTPUT_BYTES` (256 MiB), `GATEWAY_GUARDRAIL_OUTPUT_HOLDBACK_BYTES` (512), `GATEWAY_MAX_BODY_BYTES_IMAGE_EDITS` (20 MiB) and `GATEWAY_FILE_INPUT_READS_PER_KEY_PER_MINUTE` (120). The defaults need no change. See [Configuration](/docs/self-hosting/configuration).
+- **Example alert rules** add `GatewayGuardrailCapacitySaturated`.
+
+## Upgrade guide
+
+Seven migrations, `0100` to `0106`, and new runtime grants that **must be applied before the new binary starts**: without them every guardrail decision, every settlement and every video poll fails. **`0103` scans the whole request history** under an exclusive lock, so plan for about the time it takes to read it once; `0101` scans the job table.
+
+<Steps>
+<Step>
+
+### Check first
+
+Remove guardrail rules you don't want enforced, turn on video outputs if videos are used, and check that no LLM judge rule inserted by SQL has patterns (this must return nothing):
+
+```sql
+SELECT id, rule_set_id FROM guardrail_rules WHERE detector_kind = 'llm_judge' AND cardinality(patterns) > 0;
+```
+
+</Step>
+<Step>
+
+### Back up
+
+Back up the database and the file store with `scripts/backup.py`, run `verify`, and run a restore drill.
+
+</Step>
+<Step>
+
+### Stop every replica
+
+Stop traffic and scale every replica and batch runner to 0. A v0.20.0 replica stops being ready once `0100` commits.
+
+</Step>
+<Step>
+
+### Migrate and grant
+
+As the migrator, run `open-model-gateway migrate`, then `open-model-gateway grants apply`, then `grants verify`. With Helm, `helm upgrade --set migrations.run=true` does the first two.
+
+</Step>
+<Step>
+
+### Start and check
+
+Start v0.21.0 and wait for `/health/ready` to report `schema: ok`. Check metrics, sign-in and one inference request.
+
+</Step>
+</Steps>
+
+Going back means restoring the backup into a new database with the v0.20.0 image and the matching file store. Coming from an earlier release, first follow the [v0.20.0 upgrade guide](/docs/releases/v0-20-0#upgrade-guide) and the guides it links.
+
+## Known limitations
+
+- Guardrails never read images, PDFs, audio or realtime events. Model rules never stop or redact, and Stop works as Block on a translated route whose reasoning a Messages client is shown.
+- A model can be steered into a clean verdict, and a fail-open judge rule can be bypassed by input that makes it fail.
+- External detectors (OpenAI moderation, Bedrock Guardrails, Presidio) are planned for later, not scheduled.
+- Video options still have no dashboard form, and OpenRouter doesn't serve image edits.
+- File references aren't accepted in batch lines.
+
+## Upgrading
+
+The image is `ghcr.io/bitop-dev/open-model-gateway:v0.21.0@sha256:8928c110ebf0e7144c28b3717c069a7469672aa0c21c22a32d281e243f18ecac`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.21.0) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.

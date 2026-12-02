@@ -5,6 +5,21 @@ description: Open Model Gateway's releases, what to expect before 1.0, and how r
 
 | Release | Date | In short |
 |---|---|---|
+| [v0.22.0](/docs/releases/v0-22-0) | 2026-12-01 | Claude Code 2.1.326's requests accepted, SDK conformance for every public route, connection bounds and HTTP/1 only, liveness on the metrics port, and batch scheduling metrics behind an authenticating proxy. Migration `0107`. |
+| [v0.21.0](/docs/releases/v0-21-0) | 2026-11-29 | Guardrails redact, read responses, ask System One and LLM-judge models, and block or stop output; stored videos, OpenRouter video, image edits and files by `file_id`. Migrations `0100` to `0106`. |
+| [v0.20.0](/docs/releases/v0-20-0) | 2026-11-28 | Video on OpenAI-contract servers, inline image input, input guardrails, Messages token counting, route probes and drains, scheduled access reviews, and stalled admissions shed. The global admission mode is removed. Migrations `0088` to `0099`. |
+| [v0.19.0](/docs/releases/v0-19-0) | 2026-11-23 | The first release under `bitop-dev`, with a new image path and signing identity; sturdier gateway-run batch recovery and cancellation. Migrations `0084` to `0087`. |
+| [v0.18.0](/docs/releases/v0-18-0) | 2026-11-17 | Fenced batch runners, settlement after a client disconnects, in-stream errors classified, and explicit resolution of eligible unknown costs. Migrations `0081` to `0083`. |
+| [v0.17.0](/docs/releases/v0-17-0) | 2026-11-15 | Start-up failures release their leases, realtime protocol errors fail the session, more accounting failures counted, and lost upstream connections measured. No migrations. |
+| [v0.16.0](/docs/releases/v0-16-0) | 2026-11-13 | The cause of `503 accounting_unavailable` recorded in a counter and log line. No migrations. |
+| [v0.15.1](/docs/releases/v0-15-1) | 2026-11-10 | A sign-in fix for idle identity provider connections, and a dependency round that moves the AWS SDK. No migrations. |
+| [v0.15.0](/docs/releases/v0-15-0) | 2026-11-10 | Access reviews cover Team and Project keys. Migration `0080`. |
+| [v0.14.1](/docs/releases/v0-14-1) | 2026-11-08 | The first published 0.14 release: v0.14.0's access reviews on a patched runtime base image. Migrations `0076` to `0079` from v0.13.0. |
+| [v0.14.0](/docs/releases/v0-14-0) | Not published | Access review campaigns. Tagged, but its image scan stopped publication; install v0.14.1. |
+| [v0.13.0](/docs/releases/v0-13-0) | 2026-11-07 | Reviewed onboarding templates for Teams and Projects. Migrations `0074` and `0075`. |
+| [v0.12.0](/docs/releases/v0-12-0) | 2026-11-05 | Members request models for their workspace, and access requests in notifications. Migrations `0072` and `0073`. |
+| [v0.11.0](/docs/releases/v0-11-0) | 2026-11-04 | Route changes apply at the reviewed revision, restore, and disable up to 50 routes at once; text limits count characters. Migrations `0069` to `0071`. |
+| [v0.10.1](/docs/releases/v0-10-1) | 2026-11-03 | `/v1/messages` accepts the Anthropic version current SDKs send; authentication storage failures answer `503`. No migrations. |
 | [v0.10.0](/docs/releases/v0-10-0) | 2026-11-02 | OpenAPI 3.1 documents for the whole management API and the supported inference API, checked against the running gateway; clearer `400` errors for bad input; the provider-reported cost reconciliation dashboard. Migration `0068`. |
 | [v0.9.3](/docs/releases/v0-9-3) | 2026-10-28 | An opt-in synchronous replication policy for the Helm chart's CloudNativePG cluster, with a recommended three-instance setting. No migrations. |
 | [v0.9.2](/docs/releases/v0-9-2) | 2026-10-27 | `grants verify` no longer collides with real open incidents. No migrations. |
@@ -29,18 +44,23 @@ The full history is in the repository's [commits](https://github.com/bitop-dev/o
 
 ## Before 1.0
 
-- **It is development software.** Each release is tested locally and in CI with mock providers and real PostgreSQL, plus a few small, capped checks against real providers. Production readiness, live identity-provider certification and load testing in your environment are your pilot's job.
+- **It is development software.** Each release is tested locally and in CI with mock providers and real PostgreSQL. Release notes say when a real provider or identity provider was used; from v0.20.0, no paid or live provider call was made for a release. Production readiness, live identity-provider certification and load testing in your environment are your pilot's job.
 - **Upgrades only go forward.** Migrations can't be undone by changing images; going back past a migration means restoring a backup. Read every release's notes between your version and the target. See [Upgrades](/docs/self-hosting/upgrades).
-- **The management API may change** in any release. The inference API follows the vendor APIs it copies. From v0.10.0, both have OpenAPI 3.1 documents in the repository, in `docs/openapi/`, which change with them.
+- **The management API may change** in any release. The inference API follows the vendor APIs it copies. From v0.10.0, both have OpenAPI 3.1 documents in the repository, in `docs/openapi/`, which change with them, and from v0.22.0 the repository's SDK inventory lists what each public route does with every field the official SDKs document.
 
 ## How releases are published
 
-- Each release is a Git tag, `vX.Y.Z`, on the main branch.
-- From v0.3.0, releases publish a signed container image, tagged `vX.Y.Z`, `vX.Y` (the newest patch of that minor version) and `latest-release` (the newest release at that registry path). The releases documented here, through v0.10.0, use `ghcr.io/ncecere/open-model-gateway` and their original signing identity. New images published after the repository transfer will use `ghcr.io/bitop-dev/open-model-gateway` and the `bitop-dev` workflow identity; old images are not moved or re-signed. Follow the target version's GitHub release for the exact path, digest and certificate identity. Images are signed with cosign keyless signing; check the signature (from v0.4.0 use **cosign v3.0 or newer**, since the signature is stored in its bundle format) and deploy by digest. From v0.3.1 the image is distroless, with no shell. See [Container and Compose](/docs/self-hosting/container#release-images).
-- Each [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases) carries the image digest (`open-model-gateway-vX.Y.Z.digest.txt`), an SBOM per platform and `checksums.txt`.
-- Each release's notes are also in the repository, in `docs/releases/` (for example `docs/releases/v0.3.2.md`), and the binary reports its release as the `version` of `gateway_build_info`.
-- You can still build the image from the tag with the repository's `Dockerfile`. In the v0.10.0 source, the manual publishing workflow pushes tested images of `main`, tagged `sha-<short commit SHA>`, for staging.
+- Each release is a Git tag, `vX.Y.Z`, on the main branch. A tag whose image fails the release checks isn't published: [v0.14.0](/docs/releases/v0-14-0) was tagged but never published.
+- From v0.3.0, releases publish a signed container image, tagged `vX.Y.Z`, `vX.Y` (the newest patch of that minor version) and `latest-release` (the newest release at that registry path). Nothing is tagged `latest`: deploy by digest. From v0.3.1 the image is distroless, with no shell.
+- **Where the image is.** The repository moved to the `bitop-dev` organization, and the existing packages stayed where they were:
+  - **v0.19.0 and later:** `ghcr.io/bitop-dev/open-model-gateway`, signed by `https://github.com/bitop-dev/open-model-gateway/.github/workflows/image.yml@refs/tags/vX.Y.Z`.
+  - **v0.3.0 to v0.18.0:** `ghcr.io/ncecere/open-model-gateway`, signed by `https://github.com/ncecere/open-model-gateway/.github/workflows/image.yml@refs/tags/vX.Y.Z`. They weren't moved, copied or re-signed.
+
+  Both use the GitHub Actions issuer `https://token.actions.githubusercontent.com`. Check the signature with **cosign v3.0 or newer** (from v0.4.0 the signature is stored in its bundle format) and the exact identity, not a pattern that accepts either owner. See [Container and Compose](/docs/self-hosting/container#release-images).
+- Each [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases) carries the image digest (`open-model-gateway-vX.Y.Z.digest.txt`), an SBOM per platform, `checksums.txt` and the `cosign verify` command.
+- Each release's notes are also in the repository, in `docs/releases/` (for example `docs/releases/v0.22.0.md`), and the binary reports its release as the `version` of `gateway_build_info`.
+- You can still build the image from the tag with the repository's `Dockerfile`. Tested images of `main` are also published, tagged `sha-<short commit SHA>` and signed with the `@refs/heads/main` identity, for staging. Branch images (`dev-…`) are unsigned and for testing only.
 
 ## What's next
 
-From the [roadmap](https://github.com/bitop-dev/open-model-gateway/blob/main/docs/roadmap.md), planned and not yet built: an OpenRouter video adapter, using uploaded files in chat requests, image edits and image input, content guardrails (designed, not yet built), native batches for Bedrock and Vertex, more of the realtime interface, active health checks, Azure and Google Vertex AI adapters, rolling back configuration changes, requests for model access and access reviews, reconciliation of OpenAI cost exports, and a Terraform provider in its own repository. A plan, not a promise.
+From the [roadmap](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/roadmap.md), wanted later but not scheduled: guardrails that call external detection services, Google Vertex AI and Azure adapters, native batches for Bedrock and Vertex, image edits on OpenRouter, the Anthropic Messages options the gateway still refuses, cache-aware sticky routing, and more of the realtime interface. Also planned: a Terraform provider in its own repository, required before 1.0, and a certified Claude Code run. A plan, not a promise.
