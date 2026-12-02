@@ -1,9 +1,9 @@
 ---
 title: Alerts
-description: Installation-wide alert rules, the built-in alerts for key expiry, aged holds and installation incidents, their history, email delivery with retries and limits, and signed webhooks.
+description: Installation-wide alert rules, the built-in alerts for key expiry, aged holds, skipped access reviews and installation incidents, their history, email delivery with retries and limits, and signed webhooks.
 ---
 
-**Admin › Settings › Alerts** has three tabs: installation-wide rules (**Rules**), every incident they raised (**History**), and from v0.9.0, signed receivers for installation incidents (**Webhooks**). Platform Admins edit; Auditors read. Each rule opens on its own page with **Cancel** and **Save** in the header.
+**Admin › Settings › Alerts** has three tabs: installation-wide rules (**Rules**), every incident they raised (**History**), and signed receivers for installation incidents (**Webhooks**). Platform Admins edit; Auditors read. Each rule opens on its own page with **Cancel** and **Save** in the header.
 
 <Screenshot slot="admin-alerts" />
 
@@ -16,7 +16,7 @@ Open Model Gateway's alerts notify; they never block a request. Budgets are enfo
 | **Budget threshold** | Spend in a budget's current window reaches one of up to five percentages (50, 80 and 100 by default). Watch any of the type default, override, workspace and key layers (there is no installation layer; see [Installation spend](#installation-spend) below). Team and Project workspaces are checked one by one; personal workspaces are not. |
 | **Installation spend** | Total spend across the whole installation (every workspace, personal ones included, as totals) in the current window reaches one of up to five percentages of a reference amount you choose. It only notifies: there is no installation budget, so nothing is ever denied. Installation only. See [Installation spend](#installation-spend). |
 | **Spend spike** | Settled spend in the last hour is at least a multiple of the hourly average over the previous 7 days (a factor from 1.1× to 1,000×), and above a minimum amount. |
-| **Error rate** | Failed requests reach a percentage of finished ones in a window of 5 to 1,440 minutes, with at least a minimum number of requests. |
+| **Error rate** | Failed requests reach a percentage of finished ones in a window of 5 to 1,440 minutes, with at least a minimum number of requests. Only client requests count, not [guardrail](/docs/administration/guardrails) detector calls; a request refused because a guardrail rule couldn't run counts as failed. |
 | **Failing connection** | For every enabled connection, or one you choose: its last N attempts all failed upstream, or its upstream error rate in the window crosses the threshold. Rejected or cancelled requests don't count. |
 | **Batch failed** | A Team or Project batch ended failed or expired. One incident per batch, closed after 24 hours. |
 | **Batch stalled** | A Team or Project batch has made no progress for a chosen time (5 to 1,440 minutes). Time spent legitimately [waiting for capacity](/docs/administration/batch-scheduling#what-people-see) doesn't count. |
@@ -49,12 +49,17 @@ None of these is a rule you can change or turn off.
 - **Personal budgets**: every personal workspace alerts its owner at 80% and 100%. Nobody else sees these.
 - **SCIM tried to remove the last Platform Admin**: opened when SCIM is refused for that reason, for Platform Admins and Auditors, and emailed to Platform Admins. It clears when a second active Platform Admin exists.
 - **History tables are running out of monthly partitions** and **Request history references missing or mismatched parents**: installation incidents for operators, emailed to Platform Admins ([Scaling](/docs/self-hosting/scaling#history-partitions-and-archival)).
-- **An API key expires within 7 days** and **…within 1 day** (from v0.8.0): for every active key with an expiry. A personal workspace's key reminds only its owner. A member's key in a Team or Project reminds its holder and the workspace's owners and admins; a service-account key reminds the owners and admins. Each key, expiry and threshold is reminded once; rotating a key or changing its expiry starts again. A workspace gets at most 100 new reminders in any 24 hours; the rest wait. Reminders never name the key, and **Open keys** goes to the workspace's key list. They never appear in Admin's history.
-- **Aged unknown holds** (from v0.9.0): a request whose cost has been unknown for **24 hours** (warning) or **168 hours** (critical). There is one incident per Team or Project, for its owners and admins and for Platform Admins and Auditors, and one for all personal workspaces together, without identities. Email goes to Platform Admins only. **Open holds** opens the **Holds** tab of Usage & costs, where you can reconcile them ([Usage, logs and cost centers](/docs/administration/usage-logs-and-cost-centers#holds)).
+- **An API key expires within 7 days** and **…within 1 day**: for every active key with an expiry. A personal workspace's key reminds only its owner. A member's key in a Team or Project reminds its holder and the workspace's owners and admins; a service-account key reminds the owners and admins. Each key, expiry and threshold is reminded once; rotating a key or changing its expiry starts again. A workspace gets at most 100 new reminders in any 24 hours; the rest wait. Reminders never name the key, and **Open keys** goes to the workspace's key list. They never appear in Admin's history.
+- **A scheduled access review was skipped**: once for each scheduled [access review](/docs/administration/access-reviews#schedules) run that started nothing, with its reason (the previous review still open, 20 reviews open, or nothing or too much to review). For Platform Admins and Auditors, emailed to Platform Admins, and sent to webhooks. It clears when a later run of that schedule starts a review, or the schedule is deleted.
+- **Aged unknown holds**: a request whose cost has been unknown for **24 hours** (warning) or **168 hours** (critical). There is one incident per Team or Project, for its owners and admins and for Platform Admins and Auditors, and one for all personal workspaces together, without identities. Email goes to Platform Admins only. **Open holds** opens the **Holds** tab of Usage & costs, where you can reconcile them ([Usage, logs and cost centers](/docs/administration/usage-logs-and-cost-centers#holds)).
+
+### Notifications that aren't alerts
+
+People's **Notifications** also list [access requests](/docs/administration/teams-and-projects#access-requests) waiting for them to decide (and their own requests once decided), and reminders of [access reviews](/docs/administration/access-reviews) they have items to decide in. These are in-app only: never emailed, never sent to webhooks, and never in Admin's history.
 
 ## History
 
-**History** lists every incident of the installation's rules and built-in alerts: when it fired and cleared, its severity and summary, and its email outcome. From v0.8.0 each email shows **Waiting**, **Retrying**, **Sent**, **Exhausted** or **Failed**, how many recipients are still waiting and when the next try is due. An email held back by the workspace limit (below) reads **Not emailed — workspace notification limit**.
+**History** lists every incident of the installation's rules and built-in alerts: when it fired and cleared, its severity and summary, and its email outcome. Each email shows **Waiting**, **Retrying**, **Sent**, **Exhausted** or **Failed**, how many recipients are still waiting and when the next try is due. An email held back by the workspace limit (below) reads **Not emailed — workspace notification limit**.
 
 ## How evaluation works
 
