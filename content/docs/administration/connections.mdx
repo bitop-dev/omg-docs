@@ -45,9 +45,9 @@ Images in requests, and PDFs referenced by `file_id`, reach a route only when yo
 
 | Field | Value |
 |---|---|
-| **Region** | An AWS region code, such as `us-east-1`. The form lists common Bedrock regions and accepts any valid code. |
-| **AWS access** | **Server identity**: the server's own AWS credentials, such as an ECS task role, EC2 instance profile or EKS role (preferred). **Named profile**: a profile from the server's AWS config, which the operator must allow in `GATEWAY_AWS_PROFILE_ALLOWLIST`. **Assume role**: an IAM role ARN the server identity assumes, with an optional external ID and session name. |
-| **Endpoint** | Blank for the regional Bedrock endpoint, or an interface VPC endpoint (PrivateLink) that the operator allowed in `GATEWAY_BEDROCK_ENDPOINT_ALLOWLIST`. |
+| **AWS region** | An AWS region code, such as `us-east-1`. The form lists common Bedrock regions and accepts any valid code. |
+| **AWS identity** | **Server AWS identity**: the server's own AWS credentials, such as an ECS task role, EC2 instance profile or EKS role (preferred). **Named AWS profile**: a profile from the server's AWS config, which the operator must allow in `GATEWAY_AWS_PROFILE_ALLOWLIST`. **Assume IAM role**: an IAM role ARN the server identity assumes, with an optional external ID and session name. |
+| **VPC endpoint** | Blank for the regional Bedrock endpoint, or an interface VPC endpoint (PrivateLink) that the operator allowed in `GATEWAY_BEDROCK_ENDPOINT_ALLOWLIST`. |
 
 <Screenshot slot="admin-connection-bedrock" />
 

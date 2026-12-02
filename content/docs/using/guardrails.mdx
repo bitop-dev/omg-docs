@@ -14,7 +14,7 @@ To see the rules that apply to a workspace, open **Settings › Guardrails** in 
 - **Your input**, before it is routed, held against a budget or sent: every Chat Completions, Responses and Messages request, every token count, every embeddings request and each line of a batch the gateway runs.
 - **Responses**, only when a rule asks for it, on Chat Completions, Responses and Messages, streamed or not.
 - **What rules look for.** Secrets (cloud and service keys, tokens, private keys, connection strings with a password, gateway keys), personal data of the kinds a rule names (email addresses, phone numbers, payment cards, IBANs, US Social Security numbers, public IP addresses), custom patterns an administrator writes, and, on platform rules, questions put to a detector model (moderation, prompt injection, personal data, or a rubric of the administrator's own).
-- **What is never read:** images, audio, PDF documents, image generation prompts, transcription and realtime sessions. A rule decides whether such content is refused or let through unread (below).
+- **What is never read:** images, audio, PDF documents, image generation prompts, transcription and realtime sessions. A rule decides whether such content is refused or let through unread (below). Speech (text to speech), rerank and video requests aren't checked at all.
 - **Nothing you send is stored by a guardrail.** A decision records the rule, what it did and how many distinct values it found, never the text.
 
 Pattern rules run inside the gateway. A rule that asks a detector model sends the text it reads to that model's provider; the workspace's Guardrails tab names the model and providers for each such rule.
@@ -23,7 +23,7 @@ Pattern rules run inside the gateway. A rule that asks a detector model sends th
 
 ### A request is refused
 
-A refused request reaches no provider, holds nothing against your budgets and isn't charged. The error keeps the shape of the API you called and adds an `error.guardrail` object that names the rule by id, never the matched text:
+A refused request reaches no provider, holds nothing against your budgets and isn't charged. The error keeps the shape of the API you called. When a rule refused it, the error adds an `error.guardrail` object that names the rule by id, never the matched text:
 
 ```json
 {
@@ -45,12 +45,14 @@ A refused request reaches no provider, holds nothing against your budgets and is
 
 On `/v1/messages` the error has Anthropic's shape, with no `code`; `error.guardrail` tells a guardrail refusal apart.
 
+`guardrail_rate_limited`, and a `guardrail_unavailable` because the gateway was too busy to check the request, come before any rule is read, so they have no `error.guardrail`. On `/v1/messages` they are a plain `rate_limit_error` and `overloaded_error`.
+
 | Code | Status | What happened | Retry? |
 |---|---|---|---|
 | `guardrail_input_blocked` | 400 | A Block rule found something in your input. | No (`x-should-retry: false`). Change the input. |
 | `guardrail_not_supported` | 400 | A rule refuses content it can't read: an image, audio or a document that isn't plain text, or a request of a kind that is never read. | No. Remove that content, or ask an administrator. |
 | `guardrail_input_too_large` | 400 | A detector model rule can't judge this much new text. | No. |
-| `guardrail_unavailable` | 503 | The gateway couldn't finish checking your request now. | Yes, after `Retry-After` (1 second). |
+| `guardrail_unavailable` | 503 | The gateway couldn't finish checking your request now. | Yes, after `Retry-After` (at least 1 second). A response withheld with this code is different: see below. |
 | `guardrail_detector_failed` | 503 | A rule that must run couldn't, and is set to refuse when that happens. | No. Tell an administrator. |
 | `guardrail_rate_limited` | 429 | Your key sent many requests in a minute that were refused before they ran. | Yes, after `Retry-After`. |
 
@@ -78,7 +80,7 @@ A rule with an output mode checks what the model sends back:
 
 **A withheld or cut response is still charged**: the provider did the work. These errors carry `x-should-retry: false` and are never retried by the gateway; a batch line whose response is refused isn't run again.
 
-A rule that couldn't check a response, and is set to refuse in that case, withholds it too, with `guardrail_unavailable`, `guardrail_detector_failed` or, past the size it reads, `guardrail_output_too_large`.
+A rule that couldn't check a response, and is set to refuse in that case, withholds it too, with `guardrail_unavailable`, `guardrail_detector_failed` or, past the size it reads, `guardrail_output_too_large`. Here `guardrail_unavailable` isn't worth retrying either: it has `x-should-retry: false` and no `Retry-After`, and the response was generated and charged.
 
 ### Batches
 
@@ -119,7 +121,7 @@ The rule dialog asks:
 - **On responses**: Off, Monitor, Stop or Block.
 - **Requests**: generation, embeddings, and the kinds that are never read (image generation, transcription, realtime sessions). Naming those only matters for what the rule does with content it can't read.
 - **What it can't read**: refuse the request, or let it through unread and record it. Before you save a Block rule that would refuse every request of a kind, the dialog says so.
-- **If the rule can't run**: refuse the request, or let it go on and record it. This applies only when the rule can't run at all, never to a busy gateway.
+- **If the rule can't run**: refuse the request, or let it go on and record it. On input this applies only when the rule can't run at all: a request the gateway is too busy to check is refused with a `503` whatever this says. For a Stop or Block rule on responses it also covers a busy gateway and a response larger than the rule reads. Set to let it go on, such a response is sent unchecked and recorded as skipped; set to refuse, it is withheld and still charged.
 
 If another admin changed the rules while you had the page open, saving is refused and the page reloads the current rules: check them and save again.
 

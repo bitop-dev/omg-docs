@@ -67,6 +67,8 @@ How the session ends in [Logs](/docs/using/logs) depends on how your client left
 | Sends a close frame | Succeeded | Cancelled, hold kept |
 | Loses the connection without a close frame | Cancelled | Cancelled, hold kept |
 | Sends text that isn't valid UTF-8 (closed with 1007, `invalid_payload`) or breaks the WebSocket protocol (closed with 1002, `protocol_error`) | Failed | Failed, hold kept |
+| Goes quiet past the idle time, or reaches the session's maximum length (closed with 1000) | Succeeded | Failed, hold kept |
+| Sends a binary frame (1003), a message over 1 MiB (1009), too many events a second or an event that isn't allowed (1008) | Failed | Failed, hold kept |
 
 ## Guardrails
 

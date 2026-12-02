@@ -7,7 +7,7 @@ The **Usage & spend** group in Admin covers the whole installation. Platform Adm
 
 ## Usage & costs
 
-Admin's **Usage & costs** has the same **Overview** and **Explore** views as a workspace's (see [Usage and costs](/docs/using/usage-and-costs)), across every workspace, plus **By workspace**: one row per workspace with its spend, requests and tokens, its cost center, and actions to adjust it. Personal workspaces are named **Personal · *owner*** and show totals only.
+Admin's **Usage & costs** has the same **Overview** and **Explore** views as a workspace's (see [Usage and costs](/docs/using/usage-and-costs)), across every workspace, plus **By workspace**: one row per workspace with its spend, the amount on hold, its requests and its attempts of unknown cost, and a menu of actions to adjust it. Personal workspaces are named **Personal · *owner*** and show totals only.
 
 <Screenshot slot="admin-usage" />
 
@@ -71,7 +71,7 @@ When [guardrail](/docs/administration/guardrails) rules apply, Logs shows what t
 - Other requests show their guardrail outcomes under their status. The **Guardrails** filter narrows the Requests tab to requests with any decision, or to those refused, monitored, redacted, blocked, could not check or not readable.
 - A request's page lists its **Guardrail decisions**: the outcome, whether it was on the input or the response, the category (with the kind for personal data, such as Personal data · Payment card), the rule and the layer that set it, and how many distinct values matched. It also lists the request's **Guardrail detector calls**, each with its model, status and cost.
 
-Personal workspaces' decisions are never listed here; platform staff see only their monthly totals per action and category.
+Personal workspaces' decisions are never listed here, and a personal workspace has no page in Admin. Platform staff can read its monthly totals per action and category for the platform's rules only, through the management API; see [Guardrails](/docs/administration/guardrails#decisions-this-month).
 
 ## Storage usage
 

@@ -81,7 +81,7 @@ An edit's hold charges the image input rate on the whole input token ceiling: it
 
 A video reports seconds, not tokens. A video route's price needs a **video output** rate for every size the route may produce, and its token lines marked **Not applicable**: a price that charges tokens refuses video requests with `400 video_price_charges_tokens`, and a route without a usable video-seconds rate isn't chosen (`400 video_price_missing` when no route has one). A video is charged at the length the server reports, at the size it was made in.
 
-An OpenRouter video is charged at the cost OpenRouter reports for it, because OpenRouter reports no duration. The video-seconds rate still sets its hold. A missing or unreadable cost keeps the hold as unknown.
+An OpenRouter video is charged at the cost OpenRouter reports for it, because OpenRouter reports no duration. The video output rate still sets its hold. A missing or unreadable cost keeps the hold as unknown.
 
 ## Token ceilings
 

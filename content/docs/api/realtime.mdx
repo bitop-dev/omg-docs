@@ -60,10 +60,18 @@ A session holds one of the gateway's concurrent-request slots for its whole life
 | The connection is lost without a close frame | | Cancelled |
 | A text frame or close reason that isn't valid UTF-8 | 1007, after an `invalid_payload` error event | Failed |
 | Another WebSocket protocol violation | 1002, after a `protocol_error` error event | Failed |
-| An event outside the allowlist ([above](#client-events)) | 1008, after an error event | |
+| The session is idle (no frames either way) for the idle time, with no response in progress | 1000, `idle_timeout` | Succeeded |
+| The session reaches its maximum length, with no response in progress | 1000, `session_expired` | Succeeded |
+| The idle time or maximum length is reached while a response is in progress | 1000, `session_expired` | Failed |
+| A binary frame | 1003, after an error event | Failed |
+| A message over the size limit | 1009, after an error event | Failed |
+| Too many client events per second | 1008, `rate_limit_error` | Failed |
+| An event outside the allowlist ([above](#client-events)), or a `response.create` that a budget can't cover | 1008, after an error event | Failed |
 | An upstream failure | 1011 | Failed |
 
 A response still in progress when the session ends keeps its hold until its cost is known.
+
+A `response.create` refused because the workspace or key was briefly too busy to reserve its hold (`scope_busy`) gets an `error` event, and the session stays open: send it again.
 
 ## Accounting
 

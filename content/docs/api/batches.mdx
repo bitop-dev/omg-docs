@@ -63,7 +63,7 @@ Up to 20 problems, by physical line number. Codes: `invalid_json`, `invalid_line
 
 Under such a rule, set `metadata.omg_mode` to `gateway` to run the batch line by line. A gateway-run line refused by a guardrail rule fails with the same error an interactive request would get.
 
-A native batch whose route is [drained](/docs/administration/models-and-routes) waits to be sent. If the drain lasts until too little of the completion window is left, the batch fails with `submission_expired`, nothing sent and nothing charged.
+A native batch whose route is [drained](/docs/administration/models-and-routes) waits to be sent. It is sent only while its whole completion window and an hour to collect the results still fit before its deadline, so it waits about an hour after it was created. If the drain lasts longer, or the gateway doesn't get to it in that time, the batch fails with `submission_expired`, nothing sent and nothing charged.
 
 ## Results
 
@@ -83,6 +83,8 @@ Error codes a line can carry in the error file, besides the error an interactive
 | `batch_cancelled` | The batch was cancelled before the line ran. |
 | `batch_expired` | The completion window ended before the line ran. Not charged. |
 | `budget_exceeded` | The batch stopped for budget before the line ran. |
+| `batch_failed` | The batch failed before the line ran. |
+| `batch_hold_unavailable` | The batch's budget hold is no longer active, so the line didn't run. Create the batch again. |
 | `result_unavailable` | The line ran (and may have been charged), but its result couldn't be stored, for example after a gateway restart. Counted as failed. |
 
 A batch itself can end `failed` with `error_code` `submission_interrupted` (a native submission was interrupted; its hold is kept until reconciled), `submission_expired` (above) or `hold_unavailable` (a batch left over from an older release; create it again).
@@ -101,5 +103,5 @@ The "jobs at once" slot is freed as soon as you cancel.
 - The whole batch's maximum cost is checked against every budget when it is created (`429 budget_exceeded`). From v0.8.0, lines that every route would always reject (as an Anthropic or Bedrock route rejects a `strict` tool) aren't counted in it; they are refused one by one, and a batch with such lines is never sent to a provider's native batch API.
 - A line refused for budget stops the batch: it ends `failed` with `budget_exceeded`.
 - Gateway-run lines start only when their route has capacity ([batch scheduling](/docs/administration/batch-scheduling)); while waiting, the batch stays `in_progress`.
-- No line is retried unless you ask: with `omg_retries` set to `1` or `2`, a line that failed with a retryable error (a rate limit, a busy or unavailable provider, a timeout) runs again after 2 then 4 seconds. Each retry is a new attempt, charged on its own. A line refused because the gateway was briefly too busy to admit it or to check it with guardrails (`scope_busy`, `guardrail_unavailable`) is tried again too.
+- No line is retried unless you ask: with `omg_retries` set to `1` or `2`, a line that failed with a retryable error (a rate limit, a busy or unavailable provider, a timeout) runs again after 2 then 4 seconds. Each retry is a new attempt, charged on its own. A line the gateway was too busy to admit (`scope_busy`) is retried the same way, so with the default `0` it fails at once. A line the gateway couldn't check with guardrails at all (`guardrail_unavailable`, nothing checked) is tried again automatically up to 10 times over about a minute (waits of 1, 2, 4, then 8 seconds), without using `omg_retries` and without being charged; after that it needs `omg_retries`, else it fails. A line whose guardrail detector model couldn't answer gets no free tries, and one whose custom-pattern check ran out of time is tried again twice.
 - At the end of its window no new line starts; running lines finish and the batch ends `expired`, with lines that never ran listed as `batch_expired` at no cost.

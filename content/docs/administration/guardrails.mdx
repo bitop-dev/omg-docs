@@ -125,11 +125,11 @@ A Team's or Project's **Guardrails** tab in Admin shows its platform override (o
 
 <Screenshot slot="admin-team-guardrails" />
 
-For a personal workspace, platform staff see only its monthly totals per action and category, as they see its usage totals. Individual decisions are on each request's page in [Logs](/docs/administration/usage-logs-and-cost-centers#guardrail-decisions).
+A personal workspace has no page in Admin. Its monthly totals per action and category are available only through the management API (`GET /api/v1/platform/workspaces/{ws}/guardrails`, as `decisions_this_month`), and only for the platform's rules: nothing about the owner's own rules or the platform rules they tightened, and no personal-data kind. Individual decisions are on each request's page in [Logs](/docs/administration/usage-logs-and-cost-centers#guardrail-decisions).
 
 ## Editing safely
 
 - Every save names the layer as your page loaded it. If another admin changed it since, the save is refused and the page reloads the current rules with "This changed since you opened it."
 - A change to a default applies at once to every workspace of that kind without an override. The dialog says so.
-- Changes are in the [audit log](/docs/administration/audit-log) as `guardrail_policy.updated`, with the layer, rules, actions and modes. Custom patterns and rubrics are recorded as a count, never their text.
+- Changes are in the [audit log](/docs/administration/audit-log) as `guardrail_policy.updated`, with the layer, rules, actions and modes. Custom patterns and rubrics are recorded as a count, never their text. A change to a Team's or Project's rules (its own or a platform override) is also in that workspace's audit log. A change to a default is only in Admin's audit log. A change to a personal workspace's rules is only in its owner's audit log.
 - The gateway's guardrail capacity, the size of response it reads, and the output it holds for Block and Stop rules are server settings; see [Configuration](/docs/self-hosting/configuration).

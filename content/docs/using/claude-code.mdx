@@ -53,7 +53,7 @@ How much of Claude Code's request the gateway passes on depends on the provider 
 | `top_k` | Yes | Refused | Refused | Refused |
 | Server tools (web search, code execution) | Refused | Refused | Refused | Refused |
 
-- Images from URLs are always refused: neither the gateway nor the provider fetches a URL from your request. A request body can be up to 2 MiB, or larger when the extra is images (up to 20 MiB by default). Which routes allow images is set by an administrator per route.
+- Images from URLs are always refused: neither the gateway nor the provider fetches a URL from your request. A request body can be up to 2 MiB, or larger when the extra is images (up to 20 MiB by default). Which routes allow images is set by an administrator per route; Anthropic routes always take them.
 - `temperature`, `top_p` and `top_k` are refused under `anthropic-version: 2026-10-21`, the version current Anthropic SDKs send, as Anthropic's own API does. Under `2023-06-01` they work as in the table.
 - On Bedrock, set `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1`. Claude Code then sends its mid-conversation system message without a cache hint, which Bedrock would refuse. Bedrock still refuses the thinking settings Claude Code sends by default, so Claude Code in its default configuration is refused on Bedrock routes.
 
@@ -67,7 +67,7 @@ A session that changes effort or tools mid-way, or scopes a note to one turn, ca
 
 On OpenAI and OpenRouter, the gateway maps effort to the provider's reasoning effort, and on OpenRouter also maps `thinking` to its reasoning setting. `thinking: {"type": "between_tools"}` counts as thinking turned off there. A model that doesn't support the setting refuses it with `400`; the gateway doesn't retry without it.
 
-Thinking text from OpenRouter and from self-hosted servers comes back as `thinking` blocks without a signature. These routes remove such blocks when Claude Code sends them back. If you move a conversation that holds them to an Anthropic model, Anthropic refuses it (`400 thinking`), because it needs the signature: start a new conversation, or clear the history, when you switch.
+Thinking text from OpenRouter and from self-hosted servers comes back as `thinking` blocks without a signature. These routes remove such blocks when Claude Code sends them back. If you move a conversation that holds them to an Anthropic model, the gateway refuses it before sending anything (`400 thinking`), because Anthropic needs the signature: start a new conversation, or clear the history, when you switch.
 
 Structured-output schemas must meet the provider's strict-mode rules. A model that declines a structured-output request returns `stop_reason: "refusal"` with no content.
 

@@ -36,12 +36,12 @@ A Platform Admin can **Assign reviewer…** for a membership or a platform role,
 | Decision | For | What it does |
 |---|---|---|
 | **Keep** | Everything | Records that the access is still needed. |
-| **Remove** | Manual or bootstrap memberships and roles, and keys | Removes the access **at once**, through the same path and protections as removing it directly. |
+| **Remove** (**Revoke** for a key) | Manual or bootstrap memberships and roles, and keys | Removes the access **at once**, through the same path and protections as removing it directly. |
 | **Flag for identity provider** | Access that comes from an SSO group | Records that the group membership should change. Nothing is sent to the identity provider; the access stays until it changes there. |
 
 <Callout type="warn" title="A removal is real and permanent">
   - **A membership**: the manual grant is revoked, and the person's keys in that workspace are revoked once they have no membership left. Only an owner of the workspace or a Platform Admin can remove an owner, and the last owner can't be removed.
-  - **A platform role**: only that grant goes (a group grant of the same role stays). If the person is left with no platform role, they are **suspended at once**: their sessions and keys are revoked, and their personal data is removed after 30 days unless they are reinstated. The last Platform Admin is protected. See [People and roles](/docs/administration/people-and-roles#when-someone-loses-access).
+  - **A platform role**: only that grant goes (a group grant of the same role stays). If the person is left with no platform role, they are **suspended at once**: their sessions and keys are revoked, and their personal data is removed after 30 days unless they are reinstated. The last Platform Admin is protected, and so is the last owner of a Team or Project: their last platform role can't be removed. See [People and roles](/docs/administration/people-and-roles#when-someone-loses-access).
   - **A key**: every live version of it is revoked at once. A revoked key never comes back.
 </Callout>
 
@@ -66,7 +66,7 @@ Below the reviews, **Schedules** lists reviews that start on their own. A schedu
 - Each run starts an ordinary review named after the schedule and the period, recorded as started by the schedule. Its page says so.
 - The schedule acts as the system, not as the admin who created it: it keeps running if that admin is later demoted or removed.
 - **Pause…**, **Resume…**, **Change…** and **Delete…** never touch reviews already started. Periods missed while paused, or while the gateway was down, aren't made up: after downtime there is one late run for the latest period.
-- A run is **skipped** while the schedule's previous review is still open, when 20 reviews are open, or when nothing (or too much) matches. The schedule shows "Skipped:" with the reason, and the built-in [Access review skipped](/docs/administration/alerts#built-in-alerts) alert tells Platform Admins. A skipped run is never queued.
+- A run is **skipped** at once while the schedule's previous review is still open, or when nothing (or too much) matches. When 20 reviews are open, or access changed while the review was starting, the run is retried for up to a day and only then skipped. The schedule shows "Skipped:" with the reason, and the built-in [A scheduled access review was skipped](/docs/administration/alerts#built-in-alerts) alert tells Platform Admins. A skipped run is never made up later.
 
 At most 50 schedules.
 

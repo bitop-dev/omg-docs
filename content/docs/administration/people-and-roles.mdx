@@ -32,7 +32,7 @@ A person can hold grants from both sources at once, and the users list shows the
 
 Open a user for:
 
-- **Overview**: profile and access, first and last sign-in, how many **Active sessions** they have, and their role grants with their source. **Grant platform role…** adds a manual role; a manual grant can be removed from its row. If the person is on legal hold, **Legal holds** shows how many, linked to Admin › Records › Legal holds.
+- **Overview**: profile and access, first and last sign-in, how many **Active sessions** they have, and their role grants with their source. **Grant role** (also **Grant platform role…** in the page's menu) adds a manual role; a manual grant can be removed from its row. If the person is on legal hold, **Legal holds** shows how many, linked to Admin › Records › Legal holds.
 - **Shared workspaces**: the Teams and Projects they belong to, with their role and its source. Memberships are added on each workspace's **Members** page.
 - **Activity**: the audit log entries they performed (sign-in events can be hidden).
 
@@ -89,6 +89,8 @@ Service-account keys in Teams and Projects don't depend on any person and are no
 ## The last Platform Admin is protected
 
 The installation always keeps at least one active Platform Admin. Removing the last Admin grant, suspending the last Admin, or changing or deleting the SSO group mapping that holds it is refused, from this page, the API and SCIM alike. Grant Admin to a second person first. Keeping two Admins avoids the problem entirely.
+
+In the same way, removing someone's last platform role is refused while they are the last owner of a Team or Project: make someone else an owner there first.
 
 Removing someone's Admin role, by hand or through a group, also revokes their admin API tokens; giving it back doesn't restore them.
 

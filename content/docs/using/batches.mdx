@@ -58,7 +58,7 @@ Statuses are `validating`, `in_progress`, `finalizing` and `cancelling`, then `c
 | `omg_mode` | `auto` (default), `gateway` | `gateway` always runs the batch line by line, even when a native batch API could take it. |
 | `omg_retries` | `0` (default), `1`, `2` | Retries lines that failed with a retryable error (rate limit, provider unavailable, timeout), after 2 then 4 seconds. Each retry is a new attempt with its own cost. |
 
-A line the gateway was too busy to admit (`scope_busy`) counts as retryable too. A line the gateway was briefly too busy to [check against guardrails](/docs/using/guardrails) is tried again a few times without using up a retry.
+A line the gateway was too busy to admit (`scope_busy`) counts as retryable too: each retry uses one of `omg_retries`, so with the default `0` the line fails at once. A line the gateway was too busy to [check against guardrails](/docs/using/guardrails) at all (`guardrail_unavailable`, nothing checked) is tried again up to 10 times over about a minute, without using a retry and without being charged; after that it needs `omg_retries`, else it fails. A line whose detector model couldn't answer gets no such free tries.
 
 ## Results
 
@@ -72,7 +72,7 @@ Each line has your `custom_id` and either the response (`status_code`, `body`) o
 
 ## Cancel
 
-`client.batches.cancel(batch.id)`, or **Cancel** on the batch's page. Only the person who created the batch, a workspace owner or admin, or a service-account key can cancel it; anyone else gets `403 batch_not_owned`.
+`client.batches.cancel(batch.id)`, or **Cancel batch** on the batch's page. Only the person who created the batch, a workspace owner or admin, or a service-account key can cancel it; anyone else gets `403 batch_not_owned`.
 
 What happens next depends on how the batch runs:
 
@@ -102,7 +102,7 @@ When it is created, a batch holds the sum of what every line could cost on the r
 
 ## In the dashboard
 
-**Logs › Batches** lists the workspace's batches with their mode (Native or Gateway), status (including **Queued — waiting for capacity**), a progress bar, cost so far and creation time. Members see the batches they created, or all of them when the workspace is set to **Workspace-wide**; owners and admins see all of them. Open one for its page: status, **Cancel**, progress, completed and failed counts, cost so far, the files, and how many lines ended in each state.
+**Logs › Batches** lists the workspace's batches with their mode (Native or Gateway), status (including **Queued — waiting for capacity**), a progress bar, cost so far and creation time. Members see the batches they created, or all of them when the workspace is set to **Workspace-wide**; owners and admins see all of them. Open one for its page: status, **Cancel batch**, progress, completed and failed counts, cost so far, the files, and how many lines ended in each state.
 
 <Screenshot slot="batch-detail" />
 

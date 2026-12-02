@@ -20,7 +20,7 @@ A management request carries exactly one credential:
 
 From v0.8.0, a request with two `Authorization` headers, or with an `Authorization` header and the session cookie (even a malformed one), is refused with `401` before either is examined. There is no fallback from one to the other. Make sure no proxy in front of the dashboard adds an `Authorization` header.
 
-Some routes refuse every admin API token, whatever its scopes, and need a Platform Admin's (or the person's own) browser session: workspace members, keys and other workspace-administration routes, a workspace's own guardrail rules, admin token management, scheduled reports, provider cost reconciliation, route history, change previews, applying and restoring a route change and bulk route changes, SSO group-mapping previews, access requests, workspace templates, access reviews and their schedules, the resolution of unknown costs in bulk, and the hold review queue of a workspace.
+Some routes refuse every admin API token, whatever its scopes, and need a Platform Admin's (or the person's own) browser session: adding and removing workspace members (a token with `platform:read` can list them), keys and other workspace-administration routes, changes to a workspace's own guardrail rules (a token with `platform:read` can read them), admin token management, scheduled reports, provider cost reconciliation, route history, change previews, applying and restoring a route change and bulk route changes, SSO group-mapping previews, access requests, workspace templates, access reviews and their schedules, the resolution of unknown costs in bulk, and the hold review queue of a workspace.
 
 ## Conventions
 

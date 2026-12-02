@@ -16,6 +16,7 @@ Messages are fixed strings. They never contain provider error text, amounts, ide
 | HTTP | `code` | Meaning | Retry |
 |---|---|---|---|
 | 400 | `invalid_request_error` | A field or value outside the supported subset, or malformed input. | No: fix the request |
+| 400 | `context_length_exceeded` | The prompt is longer than the model's context, as the provider reported. On `/v1/messages` it is `invalid_request_error` ([below](#messages-errors)). | No |
 | 400 | `upstream_rejected` | The provider refused the request (validation, moderation, unknown model). | No |
 | 400 | `unsupported_capability` | Images, audio, rerank, System One, realtime, files, batches and videos: no route can serve this request. | No |
 | 400 | `guardrail_input_blocked`, `guardrail_not_supported`, `guardrail_input_too_large`, `guardrail_output_blocked`, `guardrail_output_too_large` | A guardrail rule refused the request or its response ([below](#guardrail-refusals)). | No |
@@ -27,7 +28,7 @@ Messages are fixed strings. They never contain provider error text, amounts, ide
 | 404 | `model_not_found` | No such model, or not available to this key. Also a model name with control characters or longer than 2,704 bytes. | No |
 | 404 | `not_found` | A file, batch or video id that doesn't exist, belongs to another workspace or is hidden from this key by its Team's or Project's [visibility setting](/docs/api/files#visibility). Also for such a file used as `input_file_id`. | No |
 | 408 | `request_timeout` | A large request body stopped arriving ([below](#large-request-bodies)). | Yes |
-| 413 | `payload_too_large`, `file_too_large`, `storage_quota_exceeded` | The body, file or workspace storage is over its limit ([below](#size-limits)). | No |
+| 413 | `payload_too_large`, `file_too_large`, `storage_quota_exceeded` | The body, file or workspace storage is over its limit ([below](#size-limits)). Creating a video while the workspace's storage is full is `400 storage_quota_exceeded` instead ([Videos](/docs/api/videos)). | No |
 | 429 | `rate_limit_error` | A per-minute or at-once limit, or the provider's rate limit. | Yes, later |
 | 429 | `job_limit_exceeded` | A "jobs at once" limit (batches, videos). | Yes, when a job ends |
 | 429 | `token_reservation_exceeds_limit` | The model's input plus output ceiling is larger than a tokens-per-minute limit. | No |
@@ -37,15 +38,15 @@ Messages are fixed strings. They never contain provider error text, amounts, ide
 | 429 | `guardrail_rate_limited` | The key sent very many requests this minute that guardrails or limits refused ([below](#guardrail-refusals)). | Yes, after `Retry-After` |
 | 501 | `unsupported_capability` | Chat Completions, Responses, Messages and embeddings: no route supports the requested features. | No |
 | 502 | `upstream_unavailable`, `invalid_upstream_response` | The provider failed or answered with something invalid. | Maybe |
-| 503 | `provider_configuration_error` | Configuration problem: a missing credential, a budgeted request on a route with no price, or a request without an output maximum on a priced model. | No |
+| 503 | `provider_configuration_error` | Configuration problem: a missing credential, a budgeted request on a route with no price, or a price whose output ceiling can't be used. | No |
 | 503 | `price_unbounded` | A budget applies, but the route's price can't bound this request: a meter it could use has no price, is priced as unknown, or has no maximum. Only an administrator publishing a complete price fixes it. | No |
 | 503 | `model_temporarily_unavailable` | No route of this model takes requests right now ([below](#when-a-model-is-temporarily-unavailable)). On `/v1/messages` the type is `overloaded_error`. | Yes, after `Retry-After` |
 | 503 | `scope_busy` | From v0.20.0. Your workspace or key had so many requests being admitted at once that this one waited more than 1.5 seconds. Nothing was sent or charged. Carries `Retry-After: 2`. | Yes, after `Retry-After` |
-| 503 | `image_input_busy` | The gateway is holding as many large bodies (images, stored files) as it allows, or your key its share of them. Carries `Retry-After: 1`. | Yes, after `Retry-After` |
-| 503 | `guardrail_unavailable` | The gateway couldn't finish checking the request's input in time. Carries `Retry-After: 1`. | Yes |
+| 503 | `image_input_busy` | The gateway is holding as many large bodies (images, stored files) as it allows, or your key its share of them. Carries `Retry-After: 1`. Type `server_error`; on `/v1/messages` and Count tokens, `overloaded_error`. | Yes, after `Retry-After` |
+| 503 | `guardrail_unavailable` | The gateway couldn't finish checking the request's input in time. Carries `Retry-After` (at least 1 second). When it withheld a response instead, it has `x-should-retry: false` and no `Retry-After` ([below](#guardrail-refusals)). | Input: yes |
 | 503 | `guardrail_detector_failed` | A guardrail rule couldn't run and is set to refuse when it can't. | No |
 | 503 | `file_store_unavailable` | A stored file referenced by `file_id` couldn't be read. | Maybe |
-| 503 | `too_many_connections` | The gateway replica has as many connections open as it allows ([below](#connections)). Carries `Retry-After: 1`. | Yes |
+| 503 | `too_many_connections` | The gateway replica has as many connections open as it allows ([below](#connections)). Carries `Retry-After: 1`. Always in the OpenAI shape (type `server_error`), also on `/v1/messages`. | Yes |
 | 503 | `accounting_unavailable` | The gateway couldn't record the request. | Maybe |
 | 504 | `timeout_error` | The request deadline passed (120 seconds unless the operator changed it). | Maybe |
 
@@ -99,20 +100,20 @@ When a workspace's [guardrail rules](/docs/using/guardrails) refuse a request, t
 | 503 | `guardrail_unavailable` | The check couldn't finish in time. On input, retry after `Retry-After`; on output (after the charge), it isn't an invitation to retry. | Input: yes |
 | 429 | `guardrail_rate_limited` | The key sent 600 requests within a minute, on one gateway replica, that were checked and then refused. Carries `Retry-After`. | Yes, after `Retry-After` |
 
-On Anthropic's shape the type is `invalid_request_error` for the 400s, `api_error` for `guardrail_detector_failed`, `overloaded_error` for `guardrail_unavailable` on input and `rate_limit_error` for the 429, and `error.guardrail` tells a guardrail refusal apart. On a stream, a response refused by an output rule ends with the terminal error event carrying the same code and `error.guardrail`.
+On Anthropic's shape the type is `invalid_request_error` for the 400s, `api_error` for `guardrail_detector_failed`, `overloaded_error` for `guardrail_unavailable` on input and `rate_limit_error` for the 429, and `error.guardrail` tells a guardrail refusal apart. Only a refusal by a rule carries `error.guardrail`: `guardrail_rate_limited`, and a `guardrail_unavailable` because the gateway was too busy to check the request, come before any rule is read and have none. On a stream, a response refused by an output rule ends with the terminal error event carrying the same code and `error.guardrail`.
 
 A rule that **redacts** doesn't refuse: it replaces what it finds with a placeholder such as `[REDACTED:EMAIL_1]` before the request is sent, so the model's reply may contain placeholders.
 
 ## Large request bodies
 
-JSON bodies are limited to 2 MiB. From v0.20.0, Chat Completions, Responses, Messages and Count tokens accept a larger body for its images or stored files when all of these hold:
+JSON bodies are limited to 2 MiB. From v0.20.0, Chat Completions, Responses, Messages and Count tokens accept a larger body for its images when all of these hold:
 
 - it sends `Content-Length`, and is at most 20 MiB (unless the operator changed it);
 - everything in it but the images' base64 fits in 2 MiB;
 - it keeps arriving: no pause over 10 seconds, at least 128 KiB a second on average, and all of it within 180 seconds;
 - the gateway has room for it.
 
-Otherwise the answer is `413 payload_too_large`, `408 request_timeout` (a stalled body), or `503 image_input_busy` with `Retry-After: 1` while the gateway is holding as many large bodies as it allows (one key may hold at most half). [Image edits](/docs/api/images#edits) share the same room.
+Otherwise the answer is `413 payload_too_large`, `408 request_timeout` (a stalled body), or `503 image_input_busy` with `Retry-After: 1` while the gateway is holding as many large bodies as it allows (one key may hold at most half). [Image edits](/docs/api/images#edits), and stored files that Chat Completions and Responses requests reference by `file_id`, share the same room.
 
 Any JSON body that would parse into more than 16 MiB of structure is refused with `413` before it is parsed. Real requests stay far below this.
 
@@ -125,7 +126,7 @@ From v0.22.0, the gateway bounds its own connections, unless the operator change
 | Request head | 30 seconds | A connection that doesn't send a complete request head in time is closed. |
 | Idle keep-alive | 120 seconds | A connection with no request in flight is closed. Keep a client's or proxy's idle timeout shorter. |
 | Write stall | 60 seconds | A connection whose client reads nothing for this long is closed, also during a stream or a WebSocket session. |
-| Open connections | 512 per replica | A new connection past the cap gets `503 too_many_connections` with `Retry-After: 1` and is closed. |
+| Open connections | 512 per replica | A new connection past the cap gets `503 too_many_connections` with `Retry-After: 1` and `Connection: close`, and is closed. It is answered before the path is read, so always in the OpenAI shape (type `server_error`), also on `/v1/messages`. |
 
 Streams, slow uploads and WebSocket sessions are never cut by the head or idle bounds. The gateway speaks HTTP/1.1 only: HTTP/2 without TLS is refused.
 
@@ -184,7 +185,7 @@ Unless the operator changed them:
 | What | Limit |
 |---|---|
 | JSON request body | 2 MiB |
-| Chat Completions, Responses, Messages or Count tokens body with images or stored files | 20 MiB, with at most 2 MiB outside the images ([above](#large-request-bodies)) |
+| Chat Completions, Responses, Messages or Count tokens body with images | 20 MiB, with at most 2 MiB outside the images ([above](#large-request-bodies)) |
 | Images in a request | 20, up to 5 MiB each decoded |
 | Stored files referenced by `file_id` | 10 MiB each (images 5 MiB); PDFs 5 per request |
 | Image edit request body | 20 MiB |

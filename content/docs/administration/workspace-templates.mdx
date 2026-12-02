@@ -19,7 +19,7 @@ A template holds references, never secrets, emails, platform roles or SSO group 
 
 In this release you write the content as JSON (**Content (JSON)**). The server checks it when you save, but there is no structured editor and no comparison between versions. The [management API guide](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/management-api.md#onboarding-templates-84) gives the exact shape.
 
-Template, version and slot names are free text and can't be edited or erased afterwards: never put personal data in them.
+A template's name is free text, up to 120 characters, and unique ignoring case. Versions are numbered. Slot names are 1 to 32 characters of lowercase letters, digits, `_` and `-`, starting with a letter. Template and slot names can't be edited or erased afterwards: never put personal data in them.
 
 ## Write, review, publish
 
@@ -49,7 +49,7 @@ Another Platform Admin opens the template and chooses **Approve…** on the wait
 
 <Screenshot slot="admin-workspace-template" />
 
-A template's page lists its versions with their state (waiting for review, reviewed, published or retired), their author ("You" or "Another admin") and a content hash, and offers each version only the step you can take now. Nothing is ever deleted. A template can have at most 100 versions and an installation at most 500 templates; retired ones still count, and a retired template's name stays taken.
+A template's page lists its versions with their state (waiting for review, reviewed, published or retired), their author ("You" or "Another admin") and a content hash, and offers each version only the step you can take now. Nothing is ever deleted. A template can have at most 100 versions, retired ones included, and an installation at most 500 templates. Templates are never deleted, so a template's name stays taken.
 
 Review covers what the template stores: its references and limits. Creating a workspace uses the referenced catalogs and models as they are at that moment.
 
@@ -73,7 +73,8 @@ If anything no longer fits, nothing is created and the dialog shows why:
 | A catalog or model no longer exists | Fix the template and publish a new version. |
 | A model is no longer in its catalogs | The same. |
 | The limits exceed the platform's | A platform default became stricter than the template's limits. |
-| A person can't have access | The slot named can't take that person: pick someone else. |
+| A person assigned to a slot cannot have workspace access | One of the people chosen can't have access. The message doesn't say which slot: check each person and pick someone else. |
+| Invalid request | The assignments don't fit the template, for example more than 100 people in all. The message doesn't say what is wrong. |
 
 ## Limits of templates
 
