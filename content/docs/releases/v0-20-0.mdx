@@ -48,7 +48,7 @@ A Platform Admin can schedule access reviews monthly, quarterly or yearly (in UT
 ## Also in this release
 
 - **Admission sheds a stalled request.** A request that waits more than 1.5 seconds behind its workspace's or key's accounting rows gets `503 scope_busy` with `Retry-After: 2`, instead of queueing and pushing other settlements past their deadline. Gateway-run batch lines retry it.
-- **Claude Code on more routes.** Messages requests to OpenAI and OpenRouter models carry effort, thinking, structured output and strict tools to the provider's own controls. Native Anthropic and Bedrock routes accept structured output and strict tools. See [Claude Code](/docs/using/claude-code).
+- **Claude Code on more routes.** Messages requests to OpenAI and OpenRouter models carry effort, structured output and strict tools to the provider's own controls. OpenRouter also receives thinking; OpenAI Chat Completions has no thinking control, so it's dropped there. Native Anthropic and Bedrock routes accept structured output and strict tools. See [Claude Code](/docs/using/claude-code).
 - **Failures before anything was sent** settle at zero instead of holding budget.
 - **Realtime sessions left unknown** can be resolved from evidence by a Platform Admin.
 - **Sign-in with an identity provider on a private CA** through `GATEWAY_OIDC_CA_FILE`. See [Identity](/docs/self-hosting/identity).
@@ -65,6 +65,7 @@ A Platform Admin can schedule access reviews monthly, quarterly or yearly (in UT
 - **Provider errors inside a non-streamed `200`** are classified like the same error in a stream: a rate limit or quota error now fails over and is retried by batch lines like an HTTP `429`. Review routing policies and batch retry limits.
 - **OpenRouter requests with a `strict:true` tool** send `provider.require_parameters:true`, so they go only to providers that support every sent parameter, or get `400`.
 - **Native Anthropic routes refuse a replayed thinking block without a signature.**
+- **A provider response whose JSON names a member twice** is refused as `invalid_upstream_response`. None of the supported providers does this.
 - **A video holds a "jobs at once" slot** from when it's recorded, instead of a "requests at once" slot.
 - **Helm:** `gateway.terminationGracePeriodSeconds` defaults to 180 seconds (was 150), the Pooler's PgBouncer image is pinned by digest, and its `max_client_conn` default rises from 200 to 500. The Pooler pods are replaced once.
 - **`bootstrap-dev` and `bootstrap-demo`** refuse an installation already in use.

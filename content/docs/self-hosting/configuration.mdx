@@ -142,7 +142,7 @@ New in v0.6.0.
 
 Every outbound connection follows one address policy: metadata, link-local and reserved addresses are always refused, loopback is allowed only with `GATEWAY_ENV=development`, and private addresses (RFC 1918, `100.64.0.0/10`, IPv6 unique-local) only inside this list. Public addresses are allowed. Approved self-hosted model servers in `GATEWAY_LOCAL_UPSTREAMS` keep their own pinned approval and need no entry here; from v0.9.0 an approval in a reserved, documentation or benchmarking range stops startup, as such an address is refused everywhere else.
 
-- The list is read before every command, `healthcheck` included. An invalid address or prefix, host bits set, or an IPv4 network written in IPv6 form stops them all.
+- The list is read before every command except `healthcheck`, `schema-version` and `archive verify`. An invalid address or prefix, host bits set, or an IPv4 network written in IPv6 form stops the rest.
 - List an identity provider, S3-compatible store or AWS private endpoint on a private network, or sign-in (at startup) and those requests fail with a message that names this variable.
 - Over Tailscale, list only the addresses you need, never all of `100.64.0.0/10`.
 
@@ -281,7 +281,6 @@ See [File storage](/docs/self-hosting/file-storage).
 | `GATEWAY_JOB_POLL_INTERVAL_SECONDS` | `30` | How often provider jobs (native batches, videos) are polled, 0 to 3,600. `0` turns polling off, and native batches stop being processed. |
 | `GATEWAY_BATCH_WORKERS` | `4` | Gateway-run batch lines at once per process, 0 to 256. `0` turns the batch runner off. |
 | `GATEWAY_BATCH_CONCURRENCY` | `2` | Lines of one batch at once, 1 to 64. |
-
 | `GATEWAY_JOB_POLL_CONCURRENCY` | `4` | New in v0.20.0. Provider jobs one process refreshes at once, 1 to 32. Each refresh holds a database connection while it writes, so count them in `GATEWAY_DATABASE_MAX_CONNECTIONS`. |
 
 Each route also has its own batch capacity and gates, set in the dashboard rather than with variables: see [Batch scheduling](/docs/administration/batch-scheduling). A route's server metrics URL must belong to an endpoint approved in `GATEWAY_LOCAL_UPSTREAMS`. From v0.22.0 it can carry a bearer token or a basic password for a metrics endpoint behind an authenticating proxy: an `env:NAME` reference to a variable listed in `GATEWAY_SECRET_ENV_ALLOWLIST`.

@@ -11,7 +11,7 @@ From v0.4.0, `deploy/helm/open-model-gateway/` in the repository is a Helm chart
 
 ## Prerequisites
 
-- Kubernetes 1.29 or newer.
+- Kubernetes 1.29 or newer. The pod's `preStop` hook uses the `sleep` action, which Kubernetes turns on by default from 1.30; on 1.29 enable the `PodLifecycleSleepAction` feature gate.
 - An ingress controller, if you enable the chart's `ingress`. Set `gateway.trustedProxies` to the controller's addresses ([below](#gateway-values)).
 - CloudNativePG 1.22+ installed cluster-wide, if you use the chart's optional managed `Cluster`/`Pooler`, or an external PostgreSQL 17 otherwise.
 - A StorageClass for CNPG's volumes, if you use the managed database.
@@ -118,14 +118,13 @@ New values since v0.4.0. Each one sets the environment variable in brackets; emp
 | `cnpg.pooler.image` | | New in v0.20.0. PgBouncer 1.25.2, pinned by digest (CloudNativePG 1.30.1's own default). The chart refuses a value without a digest. |
 | `cnpg.pooler.parameters.max_client_conn` | | 500 from v0.20.0 (was 200), because every replica opens its whole pool at startup ([Scaling](/docs/self-hosting/scaling#database-connections)). |
 
-The chart's `gateway.env` also sets, from v0.22.0, the four [connection bounds](/docs/self-hosting/configuration#connection-bounds) at their defaults: `GATEWAY_HEADER_READ_TIMEOUT_SECONDS` 30, `GATEWAY_IDLE_TIMEOUT_SECONDS` 120, `GATEWAY_WRITE_STALL_TIMEOUT_SECONDS` 60 and `GATEWAY_MAX_CONNECTIONS` 512, beside `GATEWAY_METRICS_ADDR` `0.0.0.0:9464` and a pool of 32. From v0.20.0 `cnpg.pooler.resources` also sizes the operator's init container in Pooler pods, and the PostgreSQL image is pinned by digest. In v0.20.0 the Pooler pods are replaced once on upgrade.
+The chart's `gateway.env` also sets, from v0.22.0, the four [connection bounds](/docs/self-hosting/configuration#connection-bounds) at their defaults: `GATEWAY_HEADER_READ_TIMEOUT_SECONDS` 30, `GATEWAY_IDLE_TIMEOUT_SECONDS` 120, `GATEWAY_WRITE_STALL_TIMEOUT_SECONDS` 60 and `GATEWAY_MAX_CONNECTIONS` 512, beside `GATEWAY_METRICS_ADDR` `0.0.0.0:9464` and a pool of 32. From v0.20.0 `cnpg.pooler.resources` also sizes the operator's init container in Pooler pods. The PostgreSQL image has been pinned by digest since v0.19.0. In v0.20.0 the Pooler pods are replaced once on upgrade.
 
 Set `GATEWAY_EGRESS_PRIVATE_ALLOW`, the alert webhook allowlists, the telemetry settings and the audit export variables with `gateway.env`. The chart's ConfigMap reaches only the gateway container, never the migration Job.
 
 ### Removed values
 
 - `GATEWAY_ADMISSION_MODE=global` (v0.20.0): only `scoped`, which the chart sets, is accepted.
-
 - `migrations.grants.image` (v0.5.0): the Job applies the grants with the gateway image.
 - `cnpg.cluster.backup.destinationPath` (v0.5.0): it was never rendered. Put `destinationPath` inside `cnpg.cluster.backup.barmanObjectStore`.
 - `loadtest.loadgen.requests` and `concurrency` (v0.5.0): replaced by `rate`, `duration`, `warmup`, `keys` and `extraArgs`.
@@ -137,7 +136,7 @@ From v0.22.0 the gateway bounds its own connections ([Configuration](/docs/self-
 - **Readiness and startup** ask `/health/ready` on the gateway port. A pod at its connection cap answers new connections there with `503`, so it fails readiness and leaves rotation.
 - **Liveness** asks `/health/live` on the metrics port (9464), whose own cap of 32 public traffic never reaches. A full pod keeps passing liveness and isn't restarted, so its in-flight requests finish. **A pod that stays full isn't restarted for you:** alert on `gateway_http_connections_refused_total` with the pod not ready, and restart it by hand once you've looked ([Metrics and monitoring](/docs/self-hosting/metrics-and-monitoring#probes-and-the-connection-cap)).
 - **The chart refuses to render** while liveness asks the metrics port, unless `GATEWAY_METRICS_ADDR` listens on every address at port 9464 (`0.0.0.0:9464`, the default, or `[::]:9464`). To run without a metrics listener, point `gateway.probes.liveness` back at `port: http`; a full pod is then restarted.
-- **Keep the metrics port to probes and scrapers.** It has no authentication, and anything that can reach it can hold its 32 connections and fail liveness. With the defaults only the kubelet reaches it: the NetworkPolicy admits no pod to 9464 and the Ingress routes only the gateway port. It becomes reachable from other pods if you turn the NetworkPolicy off, your network plugin doesn't enforce it, or you open `networkPolicy.ingress.metrics` (name your scraper's labels in `fromPodLabels`; empty admits every pod in the namespace).
+- **Keep the metrics port to probes and scrapers.** It has no authentication, and anything that can reach it can hold its 32 connections and fail liveness. With the defaults only the kubelet reaches it: the NetworkPolicy admits no pod to 9464 and the Ingress routes only the gateway port. It becomes reachable from other pods if you turn the NetworkPolicy off, your network plugin doesn't enforce it, or you open `networkPolicy.ingress.metrics` (set `fromNamespace` to your scraper's namespace and name its labels in `fromPodLabels`; with no labels, every pod in that namespace is admitted).
 - **The ingress's idle timeout must be shorter than the gateway's 120 seconds,** so the ingress closes a pooled backend connection first. Traefik's default `idleConnTimeout` is 90 seconds. Lower the ingress's before you lower `GATEWAY_IDLE_TIMEOUT_SECONDS`.
 - **Size the cap** above what the ingress opens to one pod: its idle pool plus the requests in flight. It must stay greater than `GATEWAY_MAX_CONCURRENT_REQUESTS`, or the pod doesn't start.
 - The ingress still owns client-side timeouts, its own connection limits and rate limits.
@@ -148,7 +147,7 @@ A stopping gateway pod:
 
 1. **Sleeps in `preStop`** (`gateway.drainSeconds`, 10 seconds) while Kubernetes removes it from the Service endpoints. It keeps serving connections clients opened earlier.
 2. **Drains** for `GATEWAY_SHUTDOWN_DRAIN_SECONDS` (5 seconds, new in v0.20.0) after SIGTERM, marking every HTTP/1.1 response `Connection: close` so clients stop reusing their connections.
-3. **Shuts down gracefully.** Idle connections close, and in-flight requests and streams finish (inference within `GATEWAY_REQUEST_TIMEOUT_SECONDS`, 120 seconds). Realtime sessions end when the process exits.
+3. **Shuts down gracefully.** Idle connections close, and in-flight requests and streams finish (inference within `GATEWAY_REQUEST_TIMEOUT_SECONDS`, 120 seconds, plus 3 seconds to settle a request accepted at the end of the window). Realtime sessions end when the process exits.
 4. **Stops** its exporters (3 seconds) and releases its background job leases (up to about 22 seconds against a database that doesn't answer).
 
 That's 10 + 5 + 120 + 3 + 3 + 22 = 163 seconds in the worst case, within the default `terminationGracePeriodSeconds` of 180. A pod that finishes sooner exits sooner. Raise the grace period by as much as you raise any of those, or for long uploads, batch creations reading their input, or realtime sessions, which can otherwise be cut off at the limit. Before the drain window, about 1 in 14,000 requests on idle keep-alive connections was lost during a rolling restart; with it, none of 64,940 were in the project's rehearsal. A client that keeps an idle connection for the whole window and reuses it just as it closes can still lose that request.

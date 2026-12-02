@@ -38,7 +38,7 @@ Coming from an earlier release, first follow the [v0.15.0 upgrade guide](/docs/r
 ## Known limitations
 
 - **No test reaches real AWS.** Bedrock and STS are tested against local mocks, and S3 against MinIO and RustFS. Credential refresh, instance and container credentials, web identity and SSO, and a real AssumeRole aren't tested against AWS. If you use Bedrock or the S3 file store, try one replica against your real endpoints before rolling out.
-- Outbound connections to providers, S3 and trace export can still lose a request written to an idle connection the other end is closing (fixed in [v0.17.0](/docs/releases/v0-17-0)).
+- Outbound connections to providers, S3 and trace export can still lose a request written to an idle connection the other end is closing. [v0.17.0](/docs/releases/v0-17-0) shortens the window and counts these losses, but doesn't remove it.
 
 ## Upgrading
 

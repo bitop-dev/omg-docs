@@ -44,7 +44,7 @@ The full history is in the repository's [commits](https://github.com/bitop-dev/o
 
 ## Before 1.0
 
-- **It is development software.** Each release is tested locally and in CI with mock providers and real PostgreSQL. Release notes say when a real provider or identity provider was used; from v0.20.0, no paid or live provider call was made for a release. Production readiness, live identity-provider certification and load testing in your environment are your pilot's job.
+- **It is development software.** Each release is tested locally and in CI with mock providers and real PostgreSQL. Release notes say when a real provider or identity provider was used; no paid or live provider call was made for v0.21.0 or v0.22.0. Production readiness, live identity-provider certification and load testing in your environment are your pilot's job.
 - **Upgrades only go forward.** Migrations can't be undone by changing images; going back past a migration means restoring a backup. Read every release's notes between your version and the target. See [Upgrades](/docs/self-hosting/upgrades).
 - **The management API may change** in any release. The inference API follows the vendor APIs it copies. From v0.10.0, both have OpenAPI 3.1 documents in the repository, in `docs/openapi/`, which change with them, and from v0.22.0 the repository's SDK inventory lists what each public route does with every field the official SDKs document.
 
