@@ -27,7 +27,7 @@ TLS reverse proxy (your choice)
 - **PostgreSQL 17**, with three roles: a cluster administrator, a **migrator** that owns the schema, and a restricted **runtime** role for the gateway.
 - An **OpenID Connect** identity provider for dashboard sign-in, with a registered client and a signed groups claim.
 - **HTTPS** in front of the gateway, with a stable public hostname.
-- Optionally: S3-compatible object storage (or a local directory) for files and batches, an SMTP relay, Prometheus or an OpenTelemetry collector, a SIEM or log pipeline for the audit export.
+- Optionally: S3-compatible object storage (or a local directory) for files, batches and videos, an SMTP relay, Prometheus or an OpenTelemetry collector, a SIEM or log pipeline for the audit export.
 
 No Node.js, Redis or message queue is needed at run time.
 
@@ -50,5 +50,5 @@ No Node.js, Redis or message queue is needed at run time.
 </Cards>
 
 <Callout type="warn" title="Pre-1.0">
-  The repository includes a single-host staging setup, a beta Helm chart and operations runbooks, tested locally and on a homelab Kubernetes cluster. There is no certified capacity number yet, live identity-provider acceptance and an independent security review are still open, and SCIM has been accepted against Authentik but not yet Okta or Entra. Pilot with a small group, a private network and low budgets first.
+  The repository includes a single-host staging setup, a beta Helm chart and operations runbooks, tested locally and on Kubernetes test clusters. There is no certified capacity number yet, live identity-provider and SCIM acceptance passed once with Authentik (on v0.9.1) and not yet with Okta or Entra, and no independent external security review is planned. Pilot with a small group, a private network and low budgets first.
 </Callout>
