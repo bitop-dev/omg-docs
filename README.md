@@ -2,7 +2,7 @@
 
 The user, administrator and operator documentation for [Open Model Gateway](https://github.com/bitop-dev/open-model-gateway), the self-hosted AI model gateway for one enterprise. It's published at <https://docs.omg.bitop.dev>; the product's website is <https://omg.bitop.dev>. Both addresses, the repositories and the release the docs describe are in `lib/site.ts`.
 
-These pages are for the people who call models through the gateway, the administrators who run an installation, and the operators who host it. The Open Model Gateway repository's own `docs/` folder stays the engineering record (contracts, design notes and runbooks). The docs describe **Open Model Gateway v0.10.0**, released 2026-11-02.
+These pages are for the people who call models through the gateway, the administrators who run an installation, and the operators who host it. The Open Model Gateway repository's own `docs/` folder stays the engineering record (contracts, design notes and runbooks). The docs describe **Open Model Gateway v0.22.0**, released 2026-12-01.
 
 A static site: [Fumadocs](https://fumadocs.dev) on Next.js with `output: "export"`, TypeScript and Tailwind CSS v4, served by nginx in a container. Search is Fumadocs' built-in static index, searched in the browser. No tracking, no cookies, no external fonts or CDNs: Inter is self-hosted.
 
@@ -104,7 +104,7 @@ Pull requests run the checks only. Actions are pinned by commit SHA, and Dependa
 
 The docs image now publishes under `bitop-dev`; a deployment still pulling `ghcr.io/ncecere/omg-docs` must be updated separately to receive new builds. This repository does not change the hosting configuration.
 
-Gateway image examples remain pinned to the release these docs describe, v0.10.0. That release still pulls from `ghcr.io/ncecere/open-model-gateway` and verifies against its original `ncecere` workflow identity. Repository links use `bitop-dev`, but transferring a repository does not move old packages or change existing signing certificates. See [Container and Compose](content/docs/self-hosting/container.mdx#release-images) for the distinction between historical and post-transfer images.
+Gateway image examples are pinned to the release these docs describe, v0.22.0: `ghcr.io/bitop-dev/open-model-gateway` by digest, verified against the `bitop-dev` workflow identity. Releases from v0.19.0 publish there. Releases v0.3.0 to v0.18.0 were published before the repository transfer and stay at `ghcr.io/ncecere/open-model-gateway` with their original `ncecere` signing identity: transferring a repository does not move old packages or change existing signing certificates, so their release pages keep those references. `npm run test:origins` checks every release page's image reference and both kinds of signing example. See [Container and Compose](content/docs/self-hosting/container.mdx#release-images).
 
 ## Licence
 

@@ -20,20 +20,21 @@ export const gitConfig = {
 export const productRepo = 'https://github.com/bitop-dev/open-model-gateway';
 
 /** The Open Model Gateway release these docs describe. */
-export const productVersion = 'v0.10.0';
+export const productVersion = 'v0.22.0';
 
-/** The date that release was tagged (YYYY-MM-DD). */
-export const productReleaseDate = '2026-11-02';
+/** The date that release was published (YYYY-MM-DD). */
+export const productReleaseDate = '2026-12-01';
 
 /**
- * That release's container image digest (the multi-arch index), verified against the
- * GitHub release's digest asset and the registry. Deploy as
- * `ghcr.io/ncecere/open-model-gateway:<productVersion>@<productImageDigest>`.
- * v0.10.0 predates the transfer: its registry path and signing identity stay
- * under ncecere even though repository and edit links now use bitop-dev.
+ * That release's container image (the multi-arch index) and digest, verified
+ * against the GitHub release's digest asset. Deploy as
+ * `<productImage>:<productVersion>@<productImageDigest>`. Releases from v0.19.0
+ * publish under bitop-dev; v0.3.0 to v0.18.0 stay at ghcr.io/ncecere with their
+ * original signing identity.
  */
+export const productImage = 'ghcr.io/bitop-dev/open-model-gateway';
 export const productImageDigest =
-  'sha256:77a37910d5af8ef26cdacec1f7dac026ba2aee32d9de8fd8ab30c039adbcdbe6';
+  'sha256:01ced072cf808d902ab7c43035a62fe5a5d0bccfbaa3b5026889e2ea34348f19';
 
 /** Whether that release is still unreleased (the docs then describe current `main`). */
 export const productUnreleased = false;
