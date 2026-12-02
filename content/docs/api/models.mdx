@@ -28,6 +28,6 @@ A model is listed when all of these are true at the moment of the request:
 - the key's own model restriction, if it has one, includes it;
 - it has at least one enabled route on an enabled connection.
 
-The list doesn't say which endpoints a model serves; see the model's page in the dashboard. A listed model can still be refused by a budget or rate limit. There is no `GET /v1/models/{id}`.
+The list doesn't say which endpoints a model serves; see the model's page in the dashboard. A listed model can still be refused by a budget or rate limit. A model whose routes are all cooling down, or all drained by an administrator for maintenance, stays listed; requests to it answer `503 model_temporarily_unavailable` until a route takes requests again ([Errors and limits](/docs/api/errors-and-limits#codes)). There is no `GET /v1/models/{id}`.
 
 Model names are matched exactly. From v0.7.0, a `model` with control characters, or longer than 2,704 bytes, answers `404 model_not_found` at once.

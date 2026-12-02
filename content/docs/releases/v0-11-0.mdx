@@ -1,0 +1,81 @@
+---
+title: v0.11.0
+description: Route changes apply only at the revision you reviewed, a route's earlier configuration can be restored, up to 50 routes can be disabled in one operation, and management text limits count characters.
+---
+
+Released 2026-11-04. Migrations `0069` to `0071`.
+
+Platform Admins can now apply a route change only at the revision they reviewed, restore a route's earlier configuration, and disable up to 50 chosen routes in one operation that reports each route's outcome. With [v0.9.0](/docs/releases/v0-9-0#route-history-and-previews)'s previews and history, this completes change safety for enabling and disabling routes. Other kinds of configuration change don't have it yet.
+
+## Apply what you reviewed, and restore
+
+- **The review applies at the previewed revision.** When you enable or disable a route in the dashboard, the change is written only if the route is still at the revision the review showed. If someone changed it in the meantime, even away and back, nothing is written and the dialog asks you to review it again. A review that shows no change can't be confirmed. **Retire** is unchanged.
+- **Restore.** A route's **History** tab offers Platform Admins **Restore this configuration** on each change whose values were recorded. Restoring goes through the same preview, and records a new change by you, linked to the one it restores; history is never edited. Restoring to enabled is checked like any enable, so it can be refused. Older entries recorded without values can't be restored.
+- In the API: `POST /api/v1/platform/deployments/{id}/configuration/apply` with `expected_revision` (`409 revision_conflict` when it has moved) and `POST .../configuration/restore-preview`. Browser session only; admin tokens are refused. The existing `PATCH` and `DELETE` routes don't check the revision.
+
+## Disable several routes at once
+
+On a model's **Routes** tab, select up to 50 routes and choose **Disable selected**. The review shows each route at its current revision, and warns when several routes of one model are selected, since each preview counts its route alone.
+
+- **Each route is disabled in its own transaction,** in order, at its reviewed revision. Each gets an outcome: `committed`, `unchanged` (already disabled), `conflict` (the revision changed), `refused` (not found, or your authority was lost) or `unattempted`.
+- **A failure stops the operation.** A route that fails, including one that waits more than 10 seconds behind another catalog change, is recorded, and the rest are `unattempted`.
+- **Retries are safe.** The operation is keyed per user; sending it again returns the recorded outcomes and changes nothing. If a request is interrupted, routes already disabled stay disabled, and after 30 seconds checking the outcome finishes the operation. The dashboard offers only **Check outcome** after an unknown result.
+- **Under load,** each route briefly takes the exclusive catalog lock, as a single change does, so new requests can wait behind each one. Prefer small batches when the gateway is busy.
+- One audit event, `configuration.bulk_disabled`, lists every outcome, and each change appears in its route's history.
+
+In the API: `POST /api/v1/platform/deployment-bulk-operations` and `GET /api/v1/platform/deployment-bulk-operations/{idempotency_key}`. Platform Admin, browser session only. See [Models and routes](/docs/administration/models-and-routes).
+
+## Text limits count characters
+
+Every management text limit now counts characters, not bytes, matching the dashboard forms and the OpenAPI document: for example names 120, descriptions 2,000 and emails 320. Text that was refused for its byte length but fits in characters, such as a name in a script with multibyte letters, is now accepted. Nothing that was accepted before is refused. Sign-in, SCIM and `bootstrap` count emails and group values the same way, so every account and mapping the management API accepts can sign in and match.
+
+## Before you upgrade
+
+- **Generated management clients** need the new OpenAPI document: route history entries have two new required, nullable fields (`restored_from`, `bulk_operation_id`), there are five new error `reason` values (`revision_conflict`, `restore_source_mismatch`, `restore_values_unavailable`, `idempotency_key_reused`, `bulk_incomplete`), and four new operations (255 in all).
+- **Audit consumers** see a new action, `configuration.bulk_disabled`.
+
+## Upgrade guide
+
+Three migrations, `0069` to `0071`, and new runtime grants. `0069` re-adds checks on the provider-cost reconciliation tables, which briefly blocks them. No table is rewritten.
+
+<Steps>
+<Step>
+
+### Back up
+
+Back up with `scripts/backup.py` and run `verify`. Going back after a migration means restoring this backup.
+
+</Step>
+<Step>
+
+### Stop every replica
+
+v0.11.0 doesn't start on a v0.10.1 schema, and v0.10.1 stops being ready once `0069` has committed. With Helm, scale the Deployment to 0 and suspend any autoscaler.
+
+</Step>
+<Step>
+
+### Migrate and grant
+
+With Helm, `helm upgrade --set migrations.run=true`. Without it, as the migrator, run `open-model-gateway migrate`, then `open-model-gateway grants apply`. If the migration fails after one has committed, fix the cause and run them again with v0.11.0; don't `helm rollback`.
+
+</Step>
+<Step>
+
+### Start and check
+
+Start v0.11.0 by digest, restore the replica count and autoscaler, and wait for `/health/ready` to report `schema: ok`. Run `open-model-gateway grants verify`, then check sign-in and one inference request.
+
+</Step>
+</Steps>
+
+See [Upgrades](/docs/self-hosting/upgrades). Coming from an earlier release, first follow the [v0.10.1 upgrade guide](/docs/releases/v0-10-1#upgrade-guide) and the guides it links.
+
+## Known limitations
+
+- Change safety covers enabling and disabling routes only. Bulk operations only disable.
+- The [v0.10.0 limitations](/docs/releases/v0-10-0#known-limitations) still apply, apart from the Anthropic SDK one fixed in v0.10.1.
+
+## Upgrading
+
+The image is `ghcr.io/ncecere/open-model-gateway:v0.11.0@sha256:28fdd055ed3b8dd5a130873367050e2540e7c2cfe392efa9ec50da9f0b0c8c37`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.11.0) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.

@@ -1,0 +1,113 @@
+---
+title: v0.22.0
+description: Claude Code 2.1.326's requests are accepted, every public route is checked against the official OpenAI and Anthropic SDKs, the gateway bounds its own connections and serves HTTP/1 only, and batch scheduling reads metrics behind an authenticating proxy.
+---
+
+Released 2026-12-01. Migration `0107`.
+
+v0.21.0 refused every request from Claude Code 2.1.326, because each carries a system message in the middle of the conversation. This release accepts them. It also checks every public `/v1` route against the official OpenAI and Anthropic SDKs, makes the gateway bound its own connections, answers early refusals after a bounded read of the body, and lets batch scheduling read a server's metrics behind an authenticating proxy.
+
+There are changes for operators: read [Before you upgrade](#before-you-upgrade) first. No paid or live provider call was made for this release: every provider path was tested against mock servers.
+
+## Claude Code and `/v1/messages`
+
+- **Mid-conversation system messages.** A `role: "system"` message inside `messages` is accepted on `/v1/messages`, `/v1/messages/count_tokens` and Message Batches lines, after a user message. Native Anthropic routes forward it in place, OpenAI-style and local routes send it as a system message in place, and Bedrock appends it to the system prompt. Guardrails read it as system text.
+- **Its beta parts** (a per-message effort, a turn-scoped message, and tool changes by reference) are forwarded to native Anthropic routes when the request's `anthropic-beta` header names their beta. Elsewhere they're refused with `400` naming them.
+- **A top-level `cache_control`** is a cache hint, forwarded on native Anthropic routes (the route's price must cover cache reads and the requested write TTL) and dropped on OpenAI-style and local routes. **`thinking: {"type":"between_tools"}`** is forwarded on native routes and treated as disabled on translated ones. Bedrock refuses both.
+- **Documented SDK options sent as `null`** or at a default (for example `service_tier: "auto"`) are taken as if omitted, never forwarded.
+
+This works on Anthropic, OpenAI-style and local routes. Bedrock refuses the thinking controls and cache hints Claude Code sends by default. **No Claude Code certification has been run:** compatibility rests on Claude Code's recorded requests and the SDK tests. See [Claude Code](/docs/using/claude-code) and [Messages](/docs/api/messages).
+
+## SDK conformance
+
+Every public `/v1` route is listed in the repository's SDK inventory, with what the gateway does with each request field the official SDKs document: accepted, refused, or not applicable. CI sends every row through the OpenAI Node SDK 7.63.0 and Python SDK 3.51.0 and the Anthropic TypeScript SDK 1.13.0 and Python SDK 2.13.0. Rerank and System One have no SDK in scope. What changed for clients is all additive:
+
+- **Chat Completions and Responses** accept documented options outside the supported subset as `null`, or at a default that states what the gateway does anyway (for example `store: false` or `parallel_tool_calls: true`). They're never forwarded.
+- **Embeddings and images** accept `user` as a client label.
+- **File uploads** accept their form fields in any order.
+- **Image generation** names an unsupported option in its refusal.
+
+See [SDK compatibility](/docs/api/sdk-compatibility).
+
+## Connection bounds
+
+The gateway now bounds its own connections, on the public listener and the metrics listener:
+
+| Setting | Default | Range | Effect |
+|---|---|---|---|
+| `GATEWAY_HEADER_READ_TIMEOUT_SECONDS` | 30 | 1–300 | Closes a connection that hasn't sent a complete request head. |
+| `GATEWAY_IDLE_TIMEOUT_SECONDS` | 120 | 1–3600 | Closes a keep-alive connection idle between requests. |
+| `GATEWAY_WRITE_STALL_TIMEOUT_SECONDS` | 60 | 1–3600 | Closes a connection whose client reads nothing for this long. |
+| `GATEWAY_MAX_CONNECTIONS` | 512 | 1–1,000,000 | Past this many open connections, a new one gets `503 too_many_connections` with `Retry-After: 1`. The metrics listener's cap is a fixed 32. |
+
+The head and idle timers never cut streams, slow uploads or WebSockets, but the write-stall timeout applies to every connection: a stream whose client reads nothing for 60 seconds is closed. A new metric, `gateway_http_connections_refused_total{listener}`, counts connections refused at a cap. In testing, 1,100 held half-sent connections, which stopped all service on v0.21.0, were held to 512 and the rest refused, and service recovered on its own. See [Configuration](/docs/self-hosting/configuration#connection-bounds).
+
+## Also in this release
+
+- **Early refusals are answered after the body.** When the gateway refuses a request (other than `413` or `408`) while its body is still arriving, it first reads and drops up to 64 KiB of the rest, within 1 second, so an SDK that streams its upload reads the error instead of a connection reset.
+- **Batch scheduling reads metrics behind an authenticating proxy.** A route's server load signal can send a bearer token, or a basic username and password, to its approved metrics URL. Each secret is an `env:` reference on `GATEWAY_SECRET_ENV_ALLOWLIST` and is never shown. A `401` or `403` pauses the route as `metrics_unavailable`. See [Batch scheduling](/docs/administration/batch-scheduling).
+- **Chat Completions on Anthropic and Bedrock routes** serve a later system message: Anthropic sends it in place, Bedrock appends it to the system prompt.
+
+## Before you upgrade
+
+- **`GATEWAY_MAX_CONNECTIONS` must be greater than `GATEWAY_MAX_CONCURRENT_REQUESTS`** (default 128), or no command of the new binary runs, `migrate` and `grants` included. Raise the cap whenever you raise the concurrency limit.
+- **Your proxy's idle timeout must be under the gateway's 120 seconds,** so the proxy closes an idle connection first; otherwise a request it sends just as the gateway closes one is lost. Traefik's default (90 seconds) and nginx's upstream keep-alive (60 seconds) already are. If you lower `GATEWAY_IDLE_TIMEOUT_SECONDS`, lower the proxy's first.
+- **HTTP/2 without TLS is refused.** A dependency had turned on HTTP/2, so v0.21.0 served it. The gateway serves HTTP/1 only: move any client or proxy that speaks cleartext HTTP/2 to it onto HTTP/1.1.
+- **Helm: liveness moves to the metrics port.** `gateway.probes.liveness` asks `/health/live` on port 9464, so a pod at its connection cap leaves rotation but isn't restarted. The chart refuses to render unless `GATEWAY_METRICS_ADDR` is `0.0.0.0:9464` (the default) or `[::]:9464`; otherwise point the liveness probe back at `port: http`. Keep the metrics port reachable only by probes and scrapers. Alert on `gateway_http_connections_refused_total`: a replica that stays at its cap isn't restarted for you.
+- **Two Anthropic headers are refused:** `anthropic-workspace-id` and `anthropic-user-profile-id` get `400` naming the header (v0.21.0 ignored them). The workspace is the key's, and the upstream credential is the route's.
+- **Some error messages changed** without changing status, type or code. For example the generic `400` now says "Invalid or unsupported request fields".
+
+## Upgrade guide
+
+One migration, `0107`, which adds the metrics credential columns to batch scheduling, and a new runtime grant that **must be applied before the new binary starts**: without it, every save of a route's batch scheduling settings fails.
+
+<Steps>
+<Step>
+
+### Check first
+
+Check the connection cap, your proxy's idle timeout, `GATEWAY_METRICS_ADDR` on Helm, and any cleartext HTTP/2 client (above).
+
+</Step>
+<Step>
+
+### Back up
+
+Back up the database and the file store with `scripts/backup.py`, run `verify`, and run a restore drill.
+
+</Step>
+<Step>
+
+### Stop every replica
+
+Stop traffic and scale every replica and batch runner to 0. A v0.21.0 replica stops being ready once `0107` commits.
+
+</Step>
+<Step>
+
+### Migrate and grant
+
+As the migrator, run `open-model-gateway migrate`, then `open-model-gateway grants apply`, then `grants verify`. With Helm, `helm upgrade --set migrations.run=true` does the first two.
+
+</Step>
+<Step>
+
+### Start and check
+
+Start v0.22.0 and wait for `/health/ready` to report `schema: ok`. Check metrics, sign-in and one inference request.
+
+</Step>
+</Steps>
+
+Going back means restoring the backup into a new database with the v0.21.0 image and the matching file store. See [Upgrades](/docs/self-hosting/upgrades). Coming from an earlier release, first follow the [v0.21.0 upgrade guide](/docs/releases/v0-21-0#upgrade-guide) and the guides it links.
+
+## Known limitations
+
+- No Claude Code certification has been run.
+- Bedrock refuses the thinking controls and cache hints Claude Code sends by default.
+- A replica that stays at its connection cap isn't restarted automatically.
+- Live provider, identity provider and production testing weren't repeated for this release.
+
+## Upgrading
+
+The image is `ghcr.io/bitop-dev/open-model-gateway:v0.22.0@sha256:01ced072cf808d902ab7c43035a62fe5a5d0bccfbaa3b5026889e2ea34348f19`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.22.0) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.

@@ -1,22 +1,23 @@
 ---
 title: Usage, logs and cost centers
-description: Installation-wide usage and costs, aged holds, scheduled reports, provider-reported cost reconciliation, logs for Teams and Projects, storage usage and chargeback with cost centers.
+description: Installation-wide usage and costs, aged holds, scheduled reports, provider-reported cost reconciliation, logs and guardrail decisions for Teams and Projects, storage usage and chargeback with cost centers.
 ---
 
 The **Usage & spend** group in Admin covers the whole installation. Platform Admins and Auditors see the same figures.
 
 ## Usage & costs
 
-Admin's **Usage & costs** has the same **Overview** and **Explore** views as a workspace's (see [Usage and costs](/docs/using/usage-and-costs)), across every workspace, plus **By workspace**: one row per workspace with its spend, requests and tokens, its cost center, and actions to adjust it. Personal workspaces are named **Personal · *owner*** and show totals only.
+Admin's **Usage & costs** has the same **Overview** and **Explore** views as a workspace's (see [Usage and costs](/docs/using/usage-and-costs)), across every workspace, plus **By workspace**: one row per workspace with its spend, the amount on hold, its requests and its attempts of unknown cost, and a menu of actions to adjust it. Personal workspaces are named **Personal · *owner*** and show totals only.
 
 <Screenshot slot="admin-usage" />
 
 - **Personal workspaces count in every total**, but only as totals. Their keys are grouped into one "Personal workspace keys" row, and members' rows show per-person totals only. No personal request or key is ever listed.
+- **Guardrail detector calls** (the billed checks of [model guardrail rules](/docs/administration/guardrails#model-rules)) are included in spend and tokens, since they are part of what requests cost, but never counted as requests: the overview notes them separately under Requests and Spend.
 - There is no installation-wide budget to show here. Add an [Installation spend alert](/docs/administration/alerts#installation-spend) to be notified when total spend crosses a reference amount.
 - Filter by workspace, model, key, member, status, cost center or service account. Periods are 1 to 93 UTC days.
 - The **By workspace** row menu has shortcuts: assign a future cost center, assign a direct model, replace catalog availability, set custom limits, and reset catalog or policy inheritance.
 
-From v0.9.0 Admin's Usage & costs also has the **Holds**, **Scheduled reports** and, from v0.10.0, **Provider reconciliation** tabs below.
+Admin's Usage & costs also has the **Holds**, **Scheduled reports** and **Provider reconciliation** tabs below.
 
 ### Holds
 
@@ -41,7 +42,7 @@ The tab only reads. For a finished request with a pinned price, a Platform Admin
 
 ### Provider reconciliation
 
-**Provider reconciliation** compares what a provider reported charging with the gateway's own estimates, for a closed period. In v0.10.0 it supports **Anthropic** cost reports in US dollars only. It's a check on your configured prices, not a verified invoice or a payable balance. Platform Admins and Auditors read frozen comparisons; only Platform Admins see **Upload & manage provider costs**. Admin API tokens can't use it.
+**Provider reconciliation** compares what a provider reported charging with the gateway's own estimates, for a closed period. It supports **Anthropic** cost reports in US dollars only. It's a check on your configured prices, not a verified invoice or a payable balance. Platform Admins and Auditors read frozen comparisons; only Platform Admins see **Upload & manage provider costs**. Admin API tokens can't use it.
 
 1. **Upload report**: the Anthropic Cost Report JSON for a complete, closed period, up to 5 MiB and 50,000 lines. Uploading the same file again returns the existing import.
 2. **Mappings**: bind each provider workspace to one Anthropic connection for a UTC date range, with an evidence reference, and attest the whole mapping revision. A provider workspace fed by several connections must stay shared and unallocated. Saving creates permanent history.
@@ -55,11 +56,22 @@ Admin's **Logs** is the same view as a workspace's [Logs](/docs/using/logs), ove
 
 <Screenshot slot="admin-logs" />
 
-- **Refresh** (from v0.8.0) reloads the current tab's rows and totals with the same filters; Logs doesn't poll on its own.
-- A request's page shows a **Trace ID** (from v0.8.0). If the operator has turned on [tracing](/docs/self-hosting/metrics-and-monitoring#opentelemetry-exports), copy it to find the request's trace in your trace store; an id alone doesn't mean the request was sampled.
+- **Refresh** reloads the current tab's rows and totals with the same filters; Logs doesn't poll on its own.
+- A request's page shows a **Trace ID**. If the operator has turned on [tracing](/docs/self-hosting/metrics-and-monitoring#opentelemetry-exports), copy it to find the request's trace in your trace store; an id alone doesn't mean the request was sampled.
 - The **Sessions** tab, when empty, explains that requests without a session id are under **Requests**.
+- A request whose cost is unknown because a realtime session ended uncleanly has **Resolve with evidence** on its page, for Platform Admins ([Pricing](/docs/administration/pricing#cost-evidence-and-reconciliation)).
 
 Remember that session ids sent by clients (`X-Session-Id`, or the `user` field) are visible here for Teams and Projects.
+
+### Guardrail decisions
+
+When [guardrail](/docs/administration/guardrails) rules apply, Logs shows what they decided, never the text they matched:
+
+- A request a rule refused before it was sent has the status **Refused by guardrails**. It has no attempt: nothing was sent or charged.
+- Other requests show their guardrail outcomes under their status. The **Guardrails** filter narrows the Requests tab to requests with any decision, or to those refused, monitored, redacted, blocked, could not check or not readable.
+- A request's page lists its **Guardrail decisions**: the outcome, whether it was on the input or the response, the category (with the kind for personal data, such as Personal data · Payment card), the rule and the layer that set it, and how many distinct values matched. It also lists the request's **Guardrail detector calls**, each with its model, status and cost.
+
+Personal workspaces' decisions are never listed here, and a personal workspace has no page in Admin. Platform staff can read its monthly totals per action and category for the platform's rules only, through the management API; see [Guardrails](/docs/administration/guardrails#decisions-this-month).
 
 ## Storage usage
 

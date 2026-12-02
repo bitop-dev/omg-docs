@@ -37,10 +37,11 @@ Logs doesn't update by itself. In the **Requests**, **Generations** and **Sessio
 One filter row narrows every view:
 
 - **Period**: UTC dates, the last 30 days by default, up to 93 days at a time.
-- **Model**, **Key**, **Status** (**Succeeded**, **Failed**, **Cancelled**, **Unknown result**, **In progress**) and **Finish reason** (**Stop**, **Length limit**, **Tool calls**, **Content filter**, **Error**, **Cancelled**, **Unknown**). An Anthropic model's refusal is listed as **Content filter**, and running out of context window as **Length limit**.
+- **Model**, **Key**, **Status** (**Succeeded**, **Failed**, **Cancelled**, **Unknown result**, **In progress**, **Refused by guardrails**) and **Finish reason** (**Stop**, **Length limit**, **Tool calls**, **Content filter**, **Error**, **Cancelled**, **Unknown**). An Anthropic model's refusal is listed as **Content filter**, and running out of context window as **Length limit**.
 - **Streamed** or **Not streamed**.
 - **Session**: an exact session id.
 - A **request ID** search: the full id or its first 4 characters or more.
+- **Guardrails** (Requests view only): requests with any guardrail decision, or only those refused, monitored, redacted, blocked, that a rule could not check, or with content a rule couldn't read. See [Guardrails](/docs/using/guardrails).
 - **Jobs**: show only video and batch jobs.
 
 The table has a column chooser and a density setting.
@@ -54,11 +55,21 @@ Select a row to open the request. Its **Details** have the **Request ID** and, f
 - input, output, cached input and reasoning tokens;
 - latency, time to first token, generation time and tokens per second;
 - cost, or the amount still on hold, the accounting state and the price version used;
-- why a fallback attempt ran, if one did.
+- why a fallback attempt ran, if one did;
+- its **Guardrail decisions**, if any rule decided something: the outcome, the category, whether it was the input or the response, the rule, and how many distinct values matched (never the text);
+- its **Guardrail detector calls**, if a rule asked a detector model about it: each call's model, status and cost. Detector calls are billed to the same key but never listed as requests of their own.
 
 **Previous** and **Next** move through the requests in your current filters.
 
 <Screenshot slot="request-detail" />
+
+### Requests refused by guardrails
+
+A request a guardrail rule refused before it was sent has the status **Refused by guardrails**. It has no attempt: nothing was sent to a provider and nothing was charged. Its page shows the decision that refused it. Other requests show their guardrail outcomes under their status, such as "Guardrails: Monitored".
+
+<Screenshot slot="request-guardrail-refused" />
+
+A video job whose finished video couldn't be stored shows why on its page; the job is still charged. See [Files](/docs/using/files#videos).
 
 ## Reading the numbers
 

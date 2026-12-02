@@ -27,6 +27,8 @@ Refused with `unsupported_capability`: `verbose_json`, `srt`, `vtt`, `diarized_j
 
 The response is `{"text": "…", "usage": …}` (or plain text with `response_format=text`). `usage` is the provider's, either tokens or seconds, and is left out if nothing was reported. Transcripts are never logged or stored.
 
+Guardrail rules can't read audio. A blocking rule that names transcription requests and refuses what it can't read refuses them with `400 guardrail_not_supported` before anything is sent ([Guardrails](/docs/using/guardrails)).
+
 ### Duration and cost
 
 The gateway measures WAV, MP3, Ogg and FLAC files itself before sending them, and holds the cost of that duration plus one second. MP4, M4A and WebM aren't measured, so their cost is bounded only by the price's per-request maximum; without one, they can't run under a budget.
@@ -44,11 +46,11 @@ The gateway measures WAV, MP3, Ogg and FLAC files itself before sending them, an
 | `response_format` | `mp3` (default), `wav`, `opus`, `pcm`. OpenRouter supports `mp3` and `pcm` only. |
 | `speed` | 0.25 to 4. |
 
-Refused: `aac`, `flac`, `instructions` and `stream_format: "sse"`.
+`stream_format: "audio"`, the default, is accepted as leaving it out. Refused: `aac`, `flac`, `instructions` and `stream_format: "sse"`.
 
 The response is the audio itself, streamed as it arrives, with `Content-Type` `audio/mpeg`, `audio/wav`, `audio/opus` or `audio/pcm`. If the provider fails after audio has started, the transfer is cut off rather than ended cleanly. Output is limited to 64 MiB. Closing the connection cancels the provider's request; the attempt keeps its hold, because the provider may still charge.
 
-Speech is valued from the exact number of input characters. Providers don't report usage on this route.
+Speech is valued from the exact number of input characters. Providers don't report usage on this route. Guardrail rules don't check speech requests.
 
 ## Providers
 

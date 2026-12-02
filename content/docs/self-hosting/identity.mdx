@@ -1,6 +1,6 @@
 ---
 title: Identity setup
-description: Configure OpenID Connect sign-in, the groups claim, the first Platform Admin, signing-key refresh, sign-in limits, sessions and SCIM.
+description: Configure OpenID Connect sign-in, an identity provider on a private CA, the groups claim, the first Platform Admin, signing-key refresh, sign-in limits, sessions and SCIM.
 ---
 
 The dashboard signs people in with **OpenID Connect** (authorization code with PKCE). There are no local passwords and no development login.
@@ -28,8 +28,20 @@ GATEWAY_OIDC_GROUPS_CLAIM=groups      # the default
 - Everything must use HTTPS. Only `GATEWAY_ENV=development` allows plain HTTP, and only on loopback addresses.
 - If the issuer can't be reached at startup, the gateway doesn't start.
 - From v0.6.0 the gateway connects to the issuer directly. It ignores `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` and retries nothing, like its provider clients. If sign-in only worked through such a proxy, let the gateway reach the issuer directly.
+- From v0.15.1 each request to the identity provider uses a new connection, so a provider or load balancer that closes idle connections can no longer make a sign-in fail with `400 Login verification failed`.
 - From v0.6.0 an issuer on a private address must be in `GATEWAY_EGRESS_PRIVATE_ALLOW`, or startup stops with a message naming that variable. See [Outbound connections](/docs/self-hosting/configuration#outbound-connections).
 - **Admin › Settings › Sign-in** shows the configuration in use and the callback URL to register (never the secret).
+
+### An identity provider on a private CA
+
+New in v0.20.0. If your identity provider's certificate chains to an internal CA (for example ADFS or an in-cluster Keycloak), set `GATEWAY_OIDC_CA_FILE` to a PEM file of that CA's root, or several roots concatenated. Helm: `secrets.oidc.ca`.
+
+- The roots are **added** to the public roots, so a public issuer keeps working.
+- Only sign-in trusts them: discovery, the token exchange and the signing keys. Providers, webhooks, exports, email and the file store never do (the file store has its own `GATEWAY_S3_CA_FILE`).
+- Everything else stays: HTTPS, no redirects or proxies, the outbound address policy (a private issuer still needs `GATEWAY_EGRESS_PRIVATE_ALLOW`), and the certificate must match the issuer's name and be valid.
+- The file must hold **CA certificates only**, at least one, each valid now, up to 1 MiB. A missing or empty file, a private key, a server certificate (such as a mounted `tls.crt`) or an expired CA stops startup, naming the setting. An issuer with a single self-signed certificate can't be used: it needs a CA and a server certificate that CA signs.
+- It's read at startup only: rotating the CA needs a rolling restart.
+- **Protect it like the client secret.** Whoever can change the file, or the Secret or ConfigMap it comes from, can make the gateway trust an impostor issuer and sign in as anyone.
 
 ## The first Platform Admin
 
@@ -69,7 +81,9 @@ GATEWAY_SCIM_TOKEN_ENV=IDP_SCIM_TOKEN
 IDP_SCIM_TOKEN=$(openssl rand -hex 32)
 ```
 
-The token must be 32 to 1,024 printable characters without spaces. The gateway keeps only its hash; to rotate it, change the value and restart. SCIM needs OIDC. Give the identity provider `https://ai.example.edu/scim/v2` and the token as a bearer header. Without `GATEWAY_SCIM_TOKEN_ENV`, every `/scim` path returns `404`. See [SCIM provisioning](/docs/administration/scim).
+The token must be 32 to 1,024 printable characters without spaces. The gateway keeps only its hash; to rotate it, change the value and restart. SCIM needs OIDC. Give the identity provider `https://ai.example.edu/scim/v2` and the token as a bearer header. Without `GATEWAY_SCIM_TOKEN_ENV`, every `/scim` path returns `404`.
+
+**Before the identity provider's first push,** provision a Platform Admin who can sign in, sign in once as them, and create the SSO group mapping. Provisioning grants nothing: a pushed person in no mapped group who signs in is denied and their account is suspended. If SCIM runs first and the only admin can't sign in, nobody can create the mapping. See [SCIM provisioning](/docs/administration/scim).
 
 ## Sign-in abuse controls
 

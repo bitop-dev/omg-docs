@@ -30,6 +30,10 @@ open-model-gateway grants verify   # as a role that can SET ROLE gateway_runtime
 
 From v0.9.0, `grants apply` also revokes `TEMPORARY` on the connected database from `PUBLIC` and `gateway_runtime`, and `grants verify` tries to create a temporary table as the runtime role and requires it to fail. Give the gateway a database of its own: other roles there that relied on `PUBLIC`'s right lose it too.
 
+**From v0.20.0, apply the grants before the new binary starts.** Those releases' code writes columns that only their grants open, so a gateway started without them fails at once: for example every guardrail decision and settlement in v0.21.0, or every save of a route's batch scheduling in v0.22.0.
+
+From v0.11.0 to v0.22.0 every release with migrations also changed the grants, each the same way: `SELECT` on the new tables, `INSERT` of their creation columns only, and `UPDATE` only of the columns that are meant to change (a lease, an outcome, a review, a drain, a route's options). Nothing is granted `DELETE` on history: access requests, templates, reviews, bulk operations and guardrail decisions are append-only for the runtime role, and access review schedules are deleted by marking them. The one new `DELETE` is on guardrail rule configuration, which a layer's save replaces. A few `SECURITY DEFINER` and validation functions are granted `EXECUTE`, on an allowlist `grants verify` enforces. v0.10.1, v0.15.1, v0.16.0 and v0.17.0 change no grants.
+
 What v0.9.0 grants the runtime role, on top of v0.8.0:
 
 - column grants for key issuance limits, the per-workspace alert email buckets and generation limit, alert webhooks and their outbox, scheduled reports and their runs, and access requests;
@@ -66,9 +70,9 @@ Before changing anything, `migrate` runs read-only checks. It accepts only an em
 
 `open-model-gateway schema-version` prints the migrations compiled into a binary, as JSON, without touching a database. Backup tooling uses it to check that a backup matches a release.
 
-## Migrations through v0.10.0
+## Migrations through v0.22.0
 
-v0.3.1 and v0.3.2 added none: their schema is the same as v0.3.0's. v0.4.0 adds `0024` to `0036`, the largest range since v0.1.0, for scale-out (see [Scaling](/docs/self-hosting/scaling)) and the removal of installation-wide limits. v0.4.1 adds none, v0.5.0 adds `0037`, and v0.6.0 adds `0038` to `0048`. v0.6.1 and v0.7.x add none, v0.8.0 adds `0049` to `0052`, v0.9.0 adds `0053` to `0067`, v0.9.1 to v0.9.3 add none, and v0.10.0 adds `0068`. Before you run them, read [Upgrades](/docs/self-hosting/upgrades): v0.8.0 and v0.9.0 need old workers stopped first.
+v0.3.1 and v0.3.2 added none: their schema is the same as v0.3.0's. v0.4.0 adds `0024` to `0036`, the largest range since v0.1.0, for scale-out (see [Scaling](/docs/self-hosting/scaling)) and the removal of installation-wide limits. v0.4.1 adds none, v0.5.0 adds `0037`, and v0.6.0 adds `0038` to `0048`. v0.6.1 and v0.7.x add none, v0.8.0 adds `0049` to `0052`, v0.9.0 adds `0053` to `0067`, v0.9.1 to v0.9.3 add none, and v0.10.0 adds `0068`. v0.10.1 adds none, v0.11.0 adds `0069` to `0071`, v0.12.0 `0072` and `0073`, v0.13.0 `0074` and `0075`, v0.14.1 `0076` to `0079` (v0.14.0 wasn't published), v0.15.0 `0080`, v0.15.1 to v0.17.0 none, v0.18.0 `0081` to `0083`, v0.19.0 `0084` to `0087`, v0.20.0 `0088` to `0099`, v0.21.0 `0100` to `0106` and v0.22.0 `0107`. Before you run them, read [Upgrades](/docs/self-hosting/upgrades): v0.8.0 and v0.9.0 need old workers stopped first.
 
 | Migration | Adds |
 |---|---|
@@ -113,8 +117,24 @@ v0.3.1 and v0.3.2 added none: their schema is the same as v0.3.0's. v0.4.0 adds 
 | `0066_access_requests` | Discoverable Teams and Projects, and access requests |
 | `0067_configuration_history` | Route configuration history and revisions. Stop older replicas first |
 | `0068_smtp_test_error_categories` | The email test result uses the delivery error categories (v0.10.0) |
+| `0069` to `0071` | Provider-cost text limits in characters, restoring a route's configuration, and bulk route changes (v0.11.0) |
+| `0072`, `0073` | Model access requests, and their in-app notifications (v0.12.0) |
+| `0074`, `0075` | Workspace templates, and their applications (v0.13.0) |
+| `0076` to `0079` | Access review campaigns, decisions, removals and reminders (v0.14.0, published as v0.14.1) |
+| `0080_access_review_keys` | Keys in access reviews (v0.15.0) |
+| `0081` to `0083` | The batch runner's claim number, and explicit resolution of free-price unknowns and batch envelopes (v0.18.0) |
+| `0084` to `0087` | Scheduled report delivery on time zone rules, batch result cleanup, the batch result queue, and an index of pending reservations on every history month (v0.19.0) |
+| `0088` | The database enforces the reservation lifecycle (v0.20.0) |
+| `0089`, `0090` | Videos recorded before their create call; resolving unknown realtime responses (v0.20.0) |
+| `0091` | Access review schedules, and the skipped-run alert (v0.20.0) |
+| `0092`, `0095`, `0099` | Guardrail policies, decisions (partitioned by month) and personal data kinds (v0.20.0) |
+| `0093`, `0096` | Route probes after a cooldown, and drains (v0.20.0) |
+| `0094`, `0097`, `0098` | A route's image input option, and its video options (v0.20.0) |
+| `0100`, `0103`, `0105`, `0106` | Guardrails: content a rule can't read, detector calls linked to their request, a judge rule's own rubric, and model rules (v0.21.0). `0103` reads the whole request history under a lock |
+| `0101`, `0102`, `0104` | An index of video provider ids, a route's PDF document option, and image input tokens (v0.21.0) |
+| `0107_batch_metrics_credential` | Credentials for a route's batch scheduling metrics (v0.22.0) |
 
-There is no `0012`; `0023` stores the uploaded installation logo. v0.10.0's schema has 67 migrations, the latest `0068`.
+There is no `0012`; `0023` stores the uploaded installation logo. v0.22.0's schema has 106 migrations, the latest `0107`.
 
 `0054`, `0056`, `0060` and `0062` build their indexes `CONCURRENTLY`, outside a transaction: they wait for older transactions to finish, and if interrupted, the next `migrate` drops and rebuilds the invalid index. `0055` and `0065` lock the alert delivery table while they work, for longer with a large email backlog.
 
@@ -122,15 +142,15 @@ Some of v0.6.0's migrations take locks worth planning for: `0041` rewrites the s
 
 ## Sizing
 
-- Each replica opens up to `GATEWAY_DATABASE_MAX_CONNECTIONS` connections (10 by default). Size PostgreSQL's `max_connections` for every replica, plus migrator and backup sessions.
-- From v0.4.0, admission and settlement lock a workspace's and a key's own rows, not one installation-wide row, so replicas of different workspaces run in parallel and more replicas add capacity. One workspace or one key still serializes its own requests on its own rows, by design, to keep its budgets exact, so it tops out at a few hundred requests per second however many replicas you run; an **Admission ceiling** alert can tell you when that's happening. See [Scaling](/docs/self-hosting/scaling) for replica sizing, connection budgets and the rollback mode.
+- Each replica opens `GATEWAY_DATABASE_MAX_CONNECTIONS` connections (10 by default), and from v0.20.0 opens all of them before it's ready. Size PostgreSQL's `max_connections` for every replica plus a rolling update's new pod, one `LISTEN` session each, and the migrator and backup sessions ([Scaling](/docs/self-hosting/scaling#database-connections)).
+- From v0.4.0, admission and settlement lock a workspace's and a key's own rows, not one installation-wide row, so replicas of different workspaces run in parallel and more replicas add capacity. One workspace or one key still serializes its own requests on its own rows, by design, to keep its budgets exact, so it tops out at a few hundred requests per second however many replicas you run; an **Admission ceiling** alert can tell you when that's happening. See [Scaling](/docs/self-hosting/scaling) for replica sizing, connection budgets and load shedding.
 - Request history is partitioned by month, with old months archivable, so history size no longer affects throughput. See [Scaling](/docs/self-hosting/scaling#history-partitions-and-archival).
 - Budget checks read maintained totals, so their cost doesn't grow with history. `open-model-gateway budget verify` compares those totals with a full scan (read-only; run it off-peak on large installations).
 - The CLI commands open their own connections, and `migrate` and `grants apply` hold one direct session each. Budget for them in `max_connections` too.
 
 ## Highly available PostgreSQL
 
-The repository's [HA PostgreSQL guide](https://github.com/bitop-dev/open-model-gateway/blob/v0.10.0/docs/postgresql-ha.md), new in v0.5.0, is for running two or more replicas on a primary with at least one standby. In short:
+The repository's [HA PostgreSQL guide](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/postgresql-ha.md), new in v0.5.0, is for running two or more replicas on a primary with at least one standby. In short:
 
 - **The gateway has no failover logic of its own.** It reaches the primary through a host name that moves on failover. While no primary is reachable it refuses new work (`503 accounting_unavailable`, or `504` if a commit hangs) rather than serving it unaccounted. Requests already running keep their holds and are reconciled as unknown.
 - **Use a synchronous standby that can't silently become asynchronous.** With asynchronous replication a failover can lose recent admissions, settlements and management changes, such as a key revocation. A primary failover with the chart's legacy two-instance setting lost 16 acknowledged requests' accounting rows. The guide recommends three instances with a required, quorum-based policy; for the chart, see [Production durability policy](/docs/self-hosting/kubernetes#production-durability-policy).
@@ -164,4 +184,4 @@ Don't expose PostgreSQL to the internet. If the database is on another host, use
 | `history verify [--since]` | Check that history rows reference real, matching parents (read-only). `serve` runs this hourly too. See [Scaling](/docs/self-hosting/scaling#history-partitions-and-archival). |
 | `partitions status` / `ensure --ahead N` / `prepare` | Read coverage of future monthly partitions; create missing ones; build new partition keys online before an upgrade. |
 | `rollups run --once` | Backfill hourly usage rollups faster than the per-minute background job. |
-| `archive partition <history\|audit\|storage> <YYYY-MM>` / `archive verify` | Export and detach a closed month past retention (schema owner only); check an export's checksums. |
+| `archive partition <history\|audit\|storage\|guardrails> <YYYY-MM>` / `archive verify` | Export and detach a closed month past retention (schema owner only); check an export's checksums. `guardrails` (decisions) is new in v0.20.0. |

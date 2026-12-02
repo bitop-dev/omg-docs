@@ -1,6 +1,6 @@
 ---
 title: Models and routes
-description: Add models, connect them to providers with routes, set routing and failover, and read model readiness.
+description: Add models, connect them to providers with routes, set routing and failover, drain routes, allow image and PDF input, and read model readiness.
 ---
 
 A **model** is what callers ask for by name. A **route** connects it to a [connection](/docs/administration/connections) and the provider's own model id. **Admin › Models** lists every model with its type, routes, price and readiness. An image or audio model whose routes have no price shows **Unpriced**.
@@ -17,8 +17,8 @@ Type tabs (Text, Embeddings, Images, Speech to text, Text to speech, Rerank, Sys
 
 | Section | Fields |
 |---|---|
-| **Identity** | **Type**, **API model name** (the global name callers use, such as `example/chat`; letters, digits and `/ - _ . :`, up to 200 characters), **Display name**, **Description** (from v0.10.0 without control characters other than tab and line breaks). |
-| **Source** | **Connection** and **Upstream model ID**, the provider's id for the model. |
+| **Source** | **Connection**, **Upstream model ID** (the provider's id for the model), **Type** and the **Protocols** it serves. |
+| **Identity** | **Display name**, **API model name** (the global name callers use, such as `example/chat`; letters, digits and `/ - _ . :`, up to 200 characters), **Description** (without control characters other than tab and line breaks). |
 | **Add price now (optional)** | The first [price](/docs/administration/pricing) for the route. |
 | **Availability** | Whether it is enabled, and which [catalogs](/docs/administration/catalogs) it goes into. |
 
@@ -30,20 +30,20 @@ A model serves one kind of work. Text models can serve any of Chat Completions, 
 |---|---|---|
 | Text | Chat Completions, Responses, Messages | `/v1/chat/completions`, `/v1/responses`, `/v1/messages` |
 | Embeddings | Embeddings | `/v1/embeddings` |
-| Images | Image generation | `/v1/images/generations` |
+| Images | Image generation and image edits | `/v1/images/generations`, `/v1/images/edits` |
 | Speech to text | Speech to text | `/v1/audio/transcriptions` |
 | Text to speech | Text to speech | `/v1/audio/speech` |
 | Rerank | Rerank | `/v1/rerank` |
 | System One | System One decisions | `/v1/systemone` |
 | Realtime audio | Realtime (WebSocket) | `/v1/realtime` |
-| Video | Video generation (async job) | `/v1/videos`: no supported provider at the moment |
+| Video | Video generation (async job) | `/v1/videos` |
 | Batch | Batch chat completions (async job) | Not needed any more: any text or embeddings model can be batched |
 
 Declaring a protocol doesn't make a provider support it: a request also needs a route whose connection can serve it. If none can, the request fails with `unsupported_capability`.
 
 ### Routes must be servable
 
-From v0.3.2, every route must be on a connection whose profile serves the model's type. **Add model** offers only the types the chosen connection serves, and the gateway refuses the rest with `400 route_unsupported_capability` when you:
+Every route must be on a connection whose profile serves the model's type. **Add model** offers only the types the chosen connection serves, and the gateway refuses the rest with `400 route_unsupported_capability` when you:
 
 - create a route, through **Add model** or **Add route**;
 - enable a disabled route;
@@ -57,34 +57,35 @@ A text model only needs each route to serve **one** of its protocols. A Chat Com
 |---|---|
 | Text: Chat Completions | OpenAI, Anthropic, Amazon Bedrock, OpenRouter, OpenAI-compatible, vLLM, SGLang, Ollama |
 | Text: Responses | OpenAI |
-| Text: Messages | Anthropic, Amazon Bedrock; from v0.9.0 also OpenAI, OpenRouter, OpenAI-compatible, vLLM, SGLang and Ollama, translated through Chat Completions |
+| Text: Messages | Anthropic, Amazon Bedrock; also OpenAI, OpenRouter, OpenAI-compatible, vLLM, SGLang and Ollama, translated through Chat Completions |
 | Embeddings | OpenAI, OpenRouter, OpenAI-compatible, vLLM, SGLang, Ollama |
-| Images | OpenAI, OpenRouter |
+| Images | OpenAI, OpenRouter (image edits: OpenAI `gpt-image-*` routes only) |
 | Speech to text, Text to speech | OpenAI, OpenRouter |
 | Rerank | OpenRouter, OpenAI-compatible, vLLM, SGLang |
 | System One | OpenRouter, OpenAI-compatible, Ollama |
 | Realtime audio | OpenAI |
 | Batch | OpenAI |
-| Video | None at the moment |
+| Video | OpenAI-compatible (a server of the OpenAI video contract), OpenRouter |
 
 This is the same table the gateway checks requests against. A profile serves a tested subset of each protocol, not every option: see [Connections](/docs/administration/connections) and the [API reference](/docs/api).
 
-Routes created before v0.3.2 are kept as they are. Readiness (below) shows them.
+Routes created before the gateway checked this (v0.3.2) are kept as they are. Readiness (below) shows them.
 
 ## A model's page
 
 | Section | What's there |
 |---|---|
-| **Overview** | Status, type, display name and description, readiness. |
-| **Routes** | Each route's connection, upstream model, status, priority and weight. **Add route** adds another. A route's page also has its [batch scheduling](/docs/administration/batch-scheduling) and, from v0.9.0, its **History** ([below](#route-history-and-change-review)). |
+| **Overview** | The connections it uses, its ID and creation date, and its readiness checklist. Its status, type and description are in the page header. |
+| **Routes** | Each route's connection, upstream model, status, priority and weight. **Add route** adds another. Tick routes to **Disable selected** ([below](#disable-several-routes-at-once)). Each route's menu offers **Edit routing…**, **Publish price…**, **Allow image input…** and **Allow PDF documents…** where its connection can carry them ([below](#image-and-pdf-input)), and **Disable route…** or **Enable route…**. |
 | **Pricing** | The current price lines of each route; **Price history** lists every version. |
-| **Routing** | The model's routing policy (below). |
+| **Routing policy** | The model's routing policy (below). |
 | **Availability** | The catalogs it is in and the workspaces it is assigned to directly. |
-| **Protocols & features** | What it serves, and features derived from its prices (cache pricing, prompt-size tiers, OpenRouter free variants). |
-| **Data policy** | For OpenRouter routes, the data-collection setting currently sent. Other providers show unknown. |
-| **Usage** | Recent activity with the model. |
+| **Protocols** | The client protocols it serves; anything else is refused. **Endpoint details** shows each endpoint's address, headers and body. |
+| **Usage** | A link to the usage records for this model, counted by its API model name. |
 
 <Screenshot slot="admin-model-detail" />
+
+A route's own page (open it from **Route page** in its menu) has its price lines, data policy (for an OpenRouter route, the data-collection setting it sends), protocols and features (such as cache pricing, prompt-size tiers or an OpenRouter free variant), routing settings with its **Health (from real traffic)**, its [drain](#drain-a-route-or-a-connection), its [batch scheduling](/docs/administration/batch-scheduling), its price history, and its **History** ([below](#route-history-and-change-review)).
 
 ## Readiness
 
@@ -96,7 +97,10 @@ Ready models can show **Needs attention** when:
 
 - a route's input plus output token ceiling is larger than a tokens-per-minute limit of a workspace type that gets the model: those requests would be refused with `token_reservation_exceeds_limit`;
 - an OpenRouter route uses a `:free` variant while data collection is denied, so it can't be served;
-- some of its enabled routes are on connections that can't serve it (routes accepted before v0.3.2). Those routes fail every request; disable them.
+- some of its enabled routes are on connections that can't serve it (routes accepted before v0.3.2). Those routes fail every request; disable them;
+- a video model has a route without its video options or a video output price ([below](#video-routes)). Such a route serves nothing; with no other route, the model is **Not serving**.
+
+An image model also shows a note when a route that can edit images has no price for image input tokens: it still generates images, but refuses edits until it has one ([Pricing](/docs/administration/pricing#image-edits)).
 
 Workspace catalogs, a key's model access and the overview's count of ready models only count routes that can serve.
 
@@ -115,26 +119,71 @@ Each route has a **priority**, a **weight** (1 to 1,000), an optional **residenc
 
 How failover behaves:
 
-- A route that fails the threshold number of times in a row (provider busy, unavailable or timing out) is skipped for its cooldown. When the cooldown ends, it is eligible again; there is no separate health probe.
-- Another attempt happens only if attempts remain and the failure allows it: a busy provider, or (with ambiguous failover allowed) an unavailable one. Timeouts, invalid requests and invalid responses are not retried.
+- A route that fails the threshold number of times in a row (provider busy, overloaded, unavailable or timing out, also inside a stream it already returned) is skipped for its cooldown.
+- Another attempt happens only if attempts remain and the failure allows it: a busy provider; a route that failed before anything was sent to the provider (a credential that can't be resolved, for example); or, with ambiguous failover allowed, an unavailable one. Timeouts, invalid requests and invalid responses are not retried.
 - **Never after a stream starts.** Once a response has begun, it is never moved to another route.
 - A fallback must have the **same residency label** as the first route chosen. A route with no label allows no fallback at all.
 - Every attempt is admitted, limited and charged on its own.
 
-Residency labels are your own assertions (for example `eu`), not something the gateway verifies.
+Residency labels are your own assertions (for example `eu`), not something the gateway verifies. A change to a model's required residency, or to a route's label, applies to requests already planned: an attempt that no longer fits is refused before anything is sent.
+
+### Recovery after a cooldown
+
+When a cooldown ends, traffic doesn't return all at once. The route is **half-open**: the next request that can use it is its one test, across every gateway replica, and the other requests use another route of the model, or get a retryable `503 model_temporarily_unavailable`. A complete success (or a stream's first content) closes the circuit. A counted failure opens it again, for a cooldown that doubles with each opening since the last complete success, up to 300 seconds (or the route's cooldown, if longer). The gateway never sends test requests of its own.
+
+The route's page says where it is, in words: **Closed · no recent failures**, **Cooling down · left out of routing** (until a time), **Half-open · waiting for a request to test it**, **Half-open · one request is testing it**, or **Unknown** when no traffic has been observed (**Unknown lately** when there has been none for over 10 minutes). Health comes from real traffic only: closed means eligible, not verified uptime.
+
+## Drain a route or a connection
+
+A drain takes a route out of new requests without disabling it, for provider maintenance or a suspected problem. On a route's page, **Drain route…** asks for a reason (shown to admins and Auditors and kept in the audit log, never to API clients) and an end: after a number of hours, or none until someone ends it. **Drain connection…** on a [connection's](/docs/administration/connections) page drains every route on it. **Change drain…** and **End drain** change or end it; a drain with an end lifts on its own.
+
+<Screenshot slot="admin-route-drain" />
+
+| | Drained | Disabled |
+|---|---|---|
+| New requests on the route | None; requests already running finish | None |
+| The model in `/v1/models`, catalogs and keys | Still listed and selectable | Gone once no enabled route serves it |
+| A request when every route is out | Retryable `503 model_temporarily_unavailable` | `404 model_not_found` |
+| Gateway-run batch lines not yet started | Wait for the drain to end | Fail |
+| Provider-run jobs already submitted | Keep running and settle | Stop |
+| Route history | Not a configuration change (audited as `routing.drain_*`) | A recorded change |
+
+A provider-run batch not yet submitted waits for a drain too, but only while enough of its time is left: after about an hour it fails as `submission_expired`, unsent and not charged. Platform Admins set drains; Auditors see them.
+
+## Image and PDF input
+
+Routes don't accept images or PDFs until you allow them, because each provider bills them differently:
+
+- **Allow image input…** lets requests send inline images (base64 PNG, JPEG, WebP or GIF) on Chat Completions, Responses and Messages, and stored images by `file_id`, to this route. Turn it on only for an upstream model that accepts images and bills them as input tokens: there is no per-image price, so a model that also charges per image can't be priced. Offered on OpenAI, OpenRouter, Anthropic, Amazon Bedrock and the local profiles. Messages requests to an Anthropic connection carry their images without it.
+- **Allow PDF documents…** lets requests reference uploaded PDFs by `file_id` on Chat Completions and Responses. Turn it on only for a model that reads PDFs and bills them as input tokens. Offered on OpenAI, Anthropic and Amazon Bedrock connections.
+
+Both can also be set when you add a route. Requests that need one go only to routes that allow it; with none, they fail with `501 unsupported_capability`. Guardrails never read images or PDFs: a rule that refuses what it can't read refuses them ([Guardrails](/docs/administration/guardrails#what-it-cant-read)).
+
+## Video routes
+
+A video route is on an OpenAI-compatible connection to a server of the OpenAI video contract, or on OpenRouter. Before it serves anything, it needs:
+
+- its **video options**: the clip lengths (the first is the default) and sizes it accepts. They are set through the management API only, with the route's `PATCH /api/v1/platform/deployments/{id}` and a `video` object; the dashboard has no form for them yet;
+- a price with a **Video output** rate for every size it may produce, and its token lines marked not applicable ([Pricing](/docs/administration/pricing#video)).
+
+Finished videos are stored in the gateway's file store, so video also needs the file store with video outputs allowed ([Settings](/docs/administration/settings#data--privacy)).
 
 ## Route history and change review
 
-From v0.9.0:
-
 - **Review changes.** Before you enable, disable or retire a route, Platform Admins see what it would change: the route's enabled state before and after, routes that start or stop serving, any model that would lose its last serving route (**Last serving route lost**), and the active Teams and Projects whose selected models are affected (the first 100, with a total). Personal workspaces are left out. Nothing is applied until you choose **Continue to confirmation** and confirm. It's an estimate of the configuration, not a test of the provider or prices; **Refresh preview** if something changed meanwhile.
-- **History.** A route's **History** tab lists every change to whether it is enabled: before and after, who made it (a person, an [admin API token](/docs/administration/admin-api-tokens) or System), when, and the route's revision, with **Older changes** and **Newer changes**. Platform Admins and Auditors can read it. Changes from before v0.9.0 show **Values unavailable**: nothing is reconstructed from today's settings. It doesn't cover prices or routing policy, and has no restore action.
+- **Applied as reviewed.** Enabling or disabling applies only at the route's revision you reviewed. If someone changed the route since, even away and back, nothing is written and the dialog asks you to review it again. A review that shows no change can't be confirmed. **Retire** isn't checked this way.
+- **History.** A route's **History** tab lists every change to whether it is enabled: before and after, who made it (a person, an [admin API token](/docs/administration/admin-api-tokens) or System), when, and the route's revision, with **Older changes** and **Newer changes**. Platform Admins and Auditors can read it. Changes from before v0.9.0 show **Values unavailable**: nothing is reconstructed from today's settings. It doesn't cover prices, routing policy or drains.
+- **Restore.** On a change whose values were recorded, Platform Admins have **Restore this configuration**. It previews putting the route back to that value, then applies it as a new change linked to the one it restored ("Restored the configuration of change …"). History is never edited. Restoring to enabled is checked like any enable, so it can be refused.
 
 <Screenshot slot="admin-route-review" />
 
 <Screenshot slot="admin-route-history" />
 
-Both are dashboard-only: admin API tokens can't use them.
+### Disable several routes at once
+
+On a model's **Routes** tab, tick up to 50 routes and choose **Disable selected**. The review previews each route at its current revision, and warns when you picked several routes of one model, since each preview counts its route alone. Each route is then disabled on its own, in order, at the revision shown, and the result lists each one: **Disabled**, **Already disabled**, **Changed since review: not disabled**, **Refused: not disabled** or **Not attempted: not disabled**. A failure stops the rest, which are reported as not attempted. If the result is lost (a dropped connection, for example), **Check outcome** shows what happened; repeating the same request never disables anything twice. Each disable briefly holds back new requests, so prefer small batches under load.
+
+Review, restore and bulk disable are dashboard-only: admin API tokens can't use them. They are in the [audit log](/docs/administration/audit-log) (`configuration.updated`, and `configuration.bulk_disabled` for a bulk disable with each route's outcome).
 
 ## Disable or retire
 

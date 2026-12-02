@@ -1,0 +1,44 @@
+---
+title: Review access
+description: Keep or remove the memberships and keys you're asked to review in an access review.
+---
+
+An access review asks the people responsible for a workspace to confirm who should keep access to it. In Open Model Gateway, a Platform Admin starts a review, once or on a schedule, and it takes a snapshot of the access it covers at that moment. You decide its items under **Review access**, in the Workspace part of the sidebar. Administrators: see [Access reviews](/docs/administration/access-reviews).
+
+<Screenshot slot="review-access" />
+
+## What you're asked to review
+
+**Review access** lists what you may decide now:
+
+- the memberships of the Teams and Projects you own or administer;
+- the keys of those Teams and Projects: members' keys and service account keys;
+- the Admin and Auditor platform roles, if you are a Platform Admin;
+- anything a Platform Admin assigned to you.
+
+You never review your own access or your own keys. What you see follows your role live: if you stop being an owner or admin of a workspace, its items leave your list at once. Personal workspaces and their keys are never reviewed.
+
+A review covers access that existed when it started. Access granted later isn't added. An item whose access was removed, or whose person or workspace was disabled, stays listed as **No longer in effect**.
+
+## Deciding
+
+For each item, choose from its row menu:
+
+- **Keep**: the access stays.
+- **Remove…** (a membership or a platform role): the access is removed at once, as if you removed it directly. It works only for access given by hand. Removing an owner needs an owner of the workspace or a Platform Admin. If the removal isn't allowed, for example for a workspace's last owner, nothing is recorded.
+- **Revoke…** (a key): the key is revoked at once. If it was rotated after the review started, the key that replaced it is revoked. New requests with it are refused immediately, and a revoked key never comes back; whoever needs access creates a new key.
+- **Flag for identity provider…** (access that comes from an identity provider group): this access is fixed in the identity provider, not in the gateway. The flag records your decision; someone has to change the group there.
+
+A key is shown with its name, who holds it (the service account, or the member while they still belong to the workspace), when it expires and when it was last used. The confirmation names the holder and the start of the key's id, since key names aren't unique.
+
+<Callout type="warn" title="Removals are real and immediate">
+A removal applies the moment you confirm it and can't be undone in the review. Removing a membership revokes the person's keys in that workspace once they have no other membership there. Removing someone's last platform role suspends them: their sessions and keys are revoked, and their personal data is removed after 30 days unless they are reinstated.
+</Callout>
+
+While a review is open you can change a Keep or a Flag; your latest decision counts. A Remove or Revoke can't be changed. Once every item you may decide has a decision, from you or another reviewer, the review leaves your reminders.
+
+## Reminders
+
+You get a reminder in [Notifications](/docs/using/alerts-and-notifications) for each open review where you still have something to decide: when it opens, again within 24 hours of its due date, and again once it is overdue. **Open review** takes you to Review access. Reminders are in the app only, never emailed.
+
+Nothing happens on the due date by itself: undecided access stays until a reviewer removes it or a Platform Admin closes the review.

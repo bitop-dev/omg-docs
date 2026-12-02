@@ -21,17 +21,17 @@ The reference is never shown again after saving, and API keys sent by callers ar
 
 | Provider profile | Address | Serves |
 |---|---|---|
-| **OpenAI** | Fixed: `https://api.openai.com/v1` | Chat Completions, Responses, embeddings, image generation (`gpt-image-*`), speech to text, text to speech, realtime, native batches |
-| **Anthropic** | Fixed: `https://api.anthropic.com/v1` | Messages, a Chat Completions subset, native batches |
-| **OpenRouter** | Fixed: `https://openrouter.ai/api/v1` | Chat Completions, embeddings, image generation, speech to text, text to speech, rerank, System One |
+| **OpenAI** | Fixed: `https://api.openai.com/v1` | Chat Completions, Responses, embeddings, image generation and image edits (`gpt-image-*`), speech to text, text to speech, realtime, native batches |
+| **Anthropic** | Fixed: `https://api.anthropic.com/v1` | Messages (with Anthropic's own token counting), a Chat Completions subset, native batches |
+| **OpenRouter** | Fixed: `https://openrouter.ai/api/v1` | Chat Completions, embeddings, image generation, speech to text, text to speech, rerank, System One, video |
 | **Amazon Bedrock** | AWS region, optional VPC endpoint | Chat Completions and Messages (text and tools, via Converse) |
-| **OpenAI-compatible**, **vLLM**, **SGLang**, **Ollama** | An approved local endpoint | Chat Completions and embeddings; rerank and System One on some profiles (see [below](#what-each-profile-serves)) |
+| **OpenAI-compatible**, **vLLM**, **SGLang**, **Ollama** | An approved local endpoint | Chat Completions and embeddings; rerank, System One and video on some profiles (see [below](#what-each-profile-serves)) |
 
-From v0.9.0 every profile in the table can also serve [Messages](/docs/api/messages) (`/v1/messages`): Anthropic natively, Bedrock through Converse, and the others by translating to Chat Completions. A text model offers Messages when you include it in its protocols.
+Every profile in the table can also serve [Messages](/docs/api/messages) (`/v1/messages`): Anthropic natively, Bedrock through Converse, and the others by translating to Chat Completions. A text model offers Messages when you include it in its protocols.
 
 Each profile supports a tested subset of requests, not every option of the provider. See the [API reference](/docs/api) for what each endpoint accepts.
 
-From v0.3.2, a model's routes must be on connections that serve its type: the gateway refuses other routes with `400 route_unsupported_capability`. The full table by model type is in [Models and routes](/docs/administration/models-and-routes#routes-must-be-servable).
+A model's routes must be on connections that serve its type: the gateway refuses other routes with `400 route_unsupported_capability`. The full table by model type is in [Models and routes](/docs/administration/models-and-routes#routes-must-be-servable).
 
 ## OpenAI, Anthropic and OpenRouter
 
@@ -39,17 +39,21 @@ Choose the profile, give the connection a name, and enter the name of the enviro
 
 **OpenRouter** sends your installation's data-collection choice on every request (deny by default; see [Settings › Data & privacy](/docs/administration/settings#data--privacy)). OpenRouter's `:free` model variants may train on prompts, so with **deny** they have no eligible provider and fail; a model page warns about this. OpenRouter routes can also [import their current price](/docs/administration/pricing#import-an-openrouter-price) from OpenRouter's public catalog.
 
+Images in requests, and PDFs referenced by `file_id`, reach a route only when you allow them on that route; see [Image and PDF input](/docs/administration/models-and-routes#image-and-pdf-input).
+
 ## Amazon Bedrock
 
 | Field | Value |
 |---|---|
-| **Region** | An AWS region code, such as `us-east-1`. The form lists common Bedrock regions and accepts any valid code. |
-| **AWS access** | **Server identity**: the server's own AWS credentials, such as an ECS task role, EC2 instance profile or EKS role (preferred). **Named profile**: a profile from the server's AWS config, which the operator must allow in `GATEWAY_AWS_PROFILE_ALLOWLIST`. **Assume role**: an IAM role ARN the server identity assumes, with an optional external ID and session name. |
-| **Endpoint** | Blank for the regional Bedrock endpoint, or an interface VPC endpoint (PrivateLink) that the operator allowed in `GATEWAY_BEDROCK_ENDPOINT_ALLOWLIST`. |
+| **AWS region** | An AWS region code, such as `us-east-1`. The form lists common Bedrock regions and accepts any valid code. |
+| **AWS identity** | **Server AWS identity**: the server's own AWS credentials, such as an ECS task role, EC2 instance profile or EKS role (preferred). **Named AWS profile**: a profile from the server's AWS config, which the operator must allow in `GATEWAY_AWS_PROFILE_ALLOWLIST`. **Assume IAM role**: an IAM role ARN the server identity assumes, with an optional external ID and session name. |
+| **VPC endpoint** | Blank for the regional Bedrock endpoint, or an interface VPC endpoint (PrivateLink) that the operator allowed in `GATEWAY_BEDROCK_ENDPOINT_ALLOWLIST`. |
 
 <Screenshot slot="admin-connection-bedrock" />
 
 A route's upstream model on Bedrock is a model id (`anthropic.claude-…`), an inference profile id (`us.…`, `eu.…`, `apac.…`, `global.…`) or a Bedrock ARN in the connection's region. The identity needs `bedrock:InvokeModel` and, for streaming, `bedrock:InvokeModelWithResponseStream`. Model access and quotas are configured in AWS. To change an assumed role's options, choose **Change AWS access** and restate the role.
+
+Bedrock decides per model whether it supports structured output and strict tools, and answers `400` when it doesn't. It refuses thinking controls and prompt-cache hints, which Claude Code sends by default; see [Claude Code](/docs/using/claude-code).
 
 ## Self-hosted servers
 
@@ -61,18 +65,20 @@ Self-hosted servers (OpenAI-compatible, vLLM, SGLang, Ollama) can use plain HTTP
 
 ### What each profile serves
 
-Every self-hosted profile serves Chat Completions and embeddings. From v0.3.1, some also serve rerank and System One:
+Every self-hosted profile serves Chat Completions and embeddings. Some also serve rerank, System One and video:
 
-| Profile | Chat Completions | Embeddings | Rerank (`/v1/rerank`) | System One (`/v1/systemone`) |
-|---|---|---|---|---|
-| **OpenAI-compatible** | Yes | Yes, without `dimensions` | Yes: Jina and Cohere style servers, at `{base}/rerank` | Yes: TypeSafe-compatible servers, at `{base}/systemone` |
-| **vLLM** | Yes | Yes | Yes: vLLM's `/rerank` | No |
-| **SGLang** | Yes | Yes | Yes: SGLang's `/rerank` | No |
-| **Ollama** | Yes | Yes, native `/api/embed`, without `dimensions` | No: Ollama has no rerank API | Yes: Ollama v0.35.0 or newer |
+| Profile | Chat Completions | Embeddings | Rerank (`/v1/rerank`) | System One (`/v1/systemone`) | Video (`/v1/videos`) |
+|---|---|---|---|---|---|
+| **OpenAI-compatible** | Yes | Yes, without `dimensions` | Yes: Jina and Cohere style servers, at `{base}/rerank` | Yes: TypeSafe-compatible servers, at `{base}/systemone` | Yes: servers of the OpenAI video contract |
+| **vLLM** | Yes | Yes | Yes: vLLM's `/rerank` | No | No |
+| **SGLang** | Yes | Yes | Yes: SGLang's `/rerank` | No | No |
+| **Ollama** | Yes | Yes, native `/api/embed`, without `dimensions` | No: Ollama has no rerank API | Yes: Ollama v0.35.0 or newer | No |
 
-No self-hosted profile serves Responses, images, audio, realtime or video. From v0.9.0 they serve Messages, translated to Chat Completions.
+No self-hosted profile serves Responses, images, audio or realtime. They serve Messages, translated to Chat Completions. Images in Chat Completions and Messages requests reach them when the route allows image input.
 
-**Add model** offers only the types a connection's profile serves. From v0.3.2, the gateway also refuses a route that its connection can't serve with `400 route_unsupported_capability`, for example a System One model on a vLLM connection. Such routes created before v0.3.2 make their model **Not serving** or **Needs attention**; see [Readiness](/docs/administration/models-and-routes#readiness).
+A video server must give each video an id it never reuses: a reused id fails the new job (`upstream_id_reused`). See [Video routes](/docs/administration/models-and-routes#video-routes) for what a video route needs.
+
+**Add model** offers only the types a connection's profile serves. The gateway also refuses a route that its connection can't serve with `400 route_unsupported_capability`, for example a System One model on a vLLM connection. Such routes created before v0.3.2 make their model **Not serving** or **Needs attention**; see [Readiness](/docs/administration/models-and-routes#readiness).
 
 #### Rerank and System One
 
@@ -85,6 +91,10 @@ Gateway-run batch lines on these routes can wait for spare capacity, watch the s
 ## Network safety
 
 For every connection the gateway follows no redirects, ignores proxy environment variables and never retries a request on its own. Cloud connections use HTTPS. Restrict outbound network access on the server as well; the application's approval list is not a firewall.
+
+## Drain a connection
+
+**Drain connection…** on a connection's page takes every route on it out of new requests, with a reason and an optional end, without disabling anything: requests already running finish, and its models stay listed and selectable. The dialog says how many enabled routes it takes out. See [Drain a route or a connection](/docs/administration/models-and-routes#drain-a-route-or-a-connection).
 
 ## Disable or retire
 

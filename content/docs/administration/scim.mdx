@@ -47,6 +47,43 @@ A pushed group's `displayName` and `externalId` are matched against your SSO gro
 - Membership changes apply to the affected people at once. Losing the last platform grant this way starts the 30-day grace period.
 - Removing someone from a group that gave a Team or Project membership revokes their keys there.
 
+## Before the first push
+
+Provisioning grants nothing, and only a signed-in Platform Admin can create the group mapping that gives pushed people access. Set that up before the identity provider pushes anything, in this order:
+
+<Steps>
+<Step>
+
+### Provision a Platform Admin who can sign in
+
+The operator runs `open-model-gateway provision-user --email … --platform-admin` for an identity-provider account a person controls, with a verified email, that may open the gateway's application ([First run](/docs/administration/first-run)).
+
+</Step>
+<Step>
+
+### Sign in as that admin, with SCIM still off
+
+The dashboard must open on Admin. If the sign-in is refused, fix that first.
+
+</Step>
+<Step>
+
+### Create the SSO group mapping
+
+In [SSO groups](/docs/administration/sso-groups), map the group the provider will push (its `displayName` or `externalId`) for the issuer shown in **Settings › Sign-in**, exactly, including case.
+
+</Step>
+<Step>
+
+### Then turn on the provider and run the first sync
+
+Members of the mapped group get their role; everyone else pushed has none; the admin keeps theirs.
+
+</Step>
+</Steps>
+
+A pushed person in no mapped group, with no manual grant, can't sign in: their first sign-in is refused ("No access yet. Ask a platform admin to add you.") and suspends the account, with the usual cleanup 30 days later. Adding them to a mapped group, mapping a group they're in, or granting a role gives them access at their next sign-in or SCIM change within those 30 days. If SCIM ran first and no admin can sign in, the operator provisions a Platform Admin for an account that has never tried to sign in, which then creates the mapping.
+
 ## The last Platform Admin
 
 SCIM never removes access from the last active Platform Admin. A change that would (deactivating them, deleting them, or a group change that drops their Admin grant) is refused whole with `409` and the detail "Can't deactivate the last active Platform Admin. Grant Admin to someone else first." Nothing in the request is applied.
@@ -55,7 +92,7 @@ The gateway also records `scim.last_admin_protected` in the audit log and opens 
 
 ## Authentik
 
-Authentik 2025.10's SCIM provider was run against the gateway (v0.7.1): matching existing users, one pushed group, deactivating and reactivating. It needs three changes from its defaults:
+Authentik 2025.10's SCIM provider was run against the gateway: matching existing users, one pushed group, deactivating and reactivating. It needs three changes from its defaults:
 
 - **Send the email as `userName`.** The default user mapping sends Authentik's username, so an existing account isn't matched and creating the user fails with `409`. Use a custom SCIM user mapping that returns `"userName": request.user.email`.
 - **Push only the groups you map.** The provider's group filter limits users only; Authentik still pushes every group. Use a custom group mapping that skips the others:
@@ -72,4 +109,4 @@ Authentik's dry-run mode shows the requests it would send before you turn it on.
 
 ## Status of this feature
 
-SCIM is tested with local requests and has been accepted against Authentik. It has not yet been accepted against a real Okta or Entra tenant: try it in a test tenant first.
+SCIM is tested with local requests and was accepted once against Authentik, on v0.9.1; that live run hasn't been repeated on a later release. It has not yet been accepted against a real Okta or Entra tenant: try it in a test tenant first.

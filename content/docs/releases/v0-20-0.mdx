@@ -1,0 +1,131 @@
+---
+title: v0.20.0
+description: Video generation on OpenAI-contract servers, inline image input on every protocol, guardrail policies on input, Messages token counting, route probes and drains, scheduled access reviews, and admission that sheds a stalled request. The global admission mode is removed.
+---
+
+Released 2026-11-28. Migrations `0088` to `0099`.
+
+A large feature release. Video generation works on servers of the OpenAI video contract, images can be sent inline on every protocol, and the first guardrails check requests for secrets and personal data. Messages clients can count tokens, routes recover through a single probe request and can be drained, and access reviews can run on a schedule.
+
+There are breaking changes, new settings and twelve migrations. Read [Before you upgrade](#before-you-upgrade) and the [Upgrade guide](#upgrade-guide) first.
+
+## Guardrails on input
+
+Guardrail policies check requests before they reach a provider. Like limits, they come in layers: a default per workspace type, a platform override per workspace that replaces it, and a workspace's own rules, which can only make it stricter.
+
+- **What they detect:** built-in secret shapes (cloud and service keys, tokens, private keys, connection strings with a password, the gateway's own keys), your own patterns, and six kinds of personal data: `email`, `phone`, `card`, `iban`, `us_ssn` and `ip`, each validated (for example the card check digit).
+- **What they do:** **Monitor** records a decision; **Block** refuses the request with `400 guardrail_input_blocked`, before anything is reserved or sent. A decision records the rule and a count, never the matched text.
+- **What's checked:** the input of generation requests (Chat Completions, Responses, Messages, token counts and gateway-run batch lines) and embeddings. Responses aren't checked yet. A blocking rule refuses content it can't read, such as an image or audio, with `guardrail_not_supported`. A check that can't finish in time is refused with a retryable `503 guardrail_unavailable`, never sent unchecked.
+- **Where:** **Workspace Settings › Guardrails** for owners and admins, **Admin › Settings › Guardrails** for type defaults, and a Guardrails tab on each Team and Project. Logs show requests refused by guardrails and each request's decisions.
+
+Personal data detection has false positives: a long run of digits can look like a card number, and tables of four four-digit numbers often do. Start with Monitor, read the decisions in Logs, then block the kinds that must never leave. See [Guardrails](/docs/administration/guardrails) and [Guardrails for users](/docs/using/guardrails).
+
+## Image input
+
+Chat Completions, Responses and Messages accept base64 images (PNG, JPEG, WebP and GIF, up to 5 MiB each and 20 per request) on routes with image input turned on (the **Image input** field of **Add route**, or **Allow image input…** in a route's actions). It's off by default: turn it on only for a model that accepts images and bills them as input tokens. Images reach OpenAI, OpenRouter, the local servers, Anthropic and Bedrock, each in its own format, and are checked against that provider's limits before admission. Image URLs, files and audio input are refused, and image bytes are never logged or stored.
+
+Request bodies with images can be up to 20 MiB (`GATEWAY_MAX_BODY_BYTES_IMAGE_INPUT`) and must declare their length; each replica buffers at most 48 MiB of them at once (`GATEWAY_IMAGE_INPUT_BUFFER_BYTES`), and one key at most half. See [Models and routes](/docs/administration/models-and-routes) and [Chat Completions](/docs/api/chat-completions).
+
+## Video generation
+
+`/v1/videos` runs on servers of the OpenAI video contract behind an approved `openai_compatible` connection. A route needs its accepted clip lengths and sizes (set through the management API only, not yet in the dashboard) and a video-seconds price. Requests for a length or size no route takes are refused before admission. Content is passed through from the server; the gateway doesn't store finished videos yet. It's tested against mock servers only. See [Videos](/docs/api/videos).
+
+## Token counting for Messages
+
+`POST /v1/messages/count_tokens` counts a Messages request's input tokens. Native Anthropic routes ask Anthropic; other routes get an estimate, and the `x-omg-token-count` header says which. A count is never billed and doesn't use the key's request rate, but each replica limits counts per key, per connection and at once (`GATEWAY_COUNT_TOKENS_*`); beyond that it's `429`. See [Count tokens](/docs/api/count-tokens).
+
+## Routes recover with one request, and can be drained
+
+- **Half-open recovery.** When a route's cooldown ends, one real request tests it while others use other routes or get `503 model_temporarily_unavailable`. Success closes the circuit; failure reopens it for longer each time, up to 300 seconds. The route's page says in words what its circuit is doing.
+- **Drains.** A Platform Admin can drain a route, or every route of a connection, with a reason and an optional end. A drained route takes no new requests but stays listed and selectable; requests already running finish. Unlike disabling, a model whose routes are all drained answers `503`, not `404`.
+
+See [Models and routes](/docs/administration/models-and-routes) and [Connections](/docs/administration/connections).
+
+## Access reviews on a schedule
+
+A Platform Admin can schedule access reviews monthly, quarterly or yearly (in UTC), in **Admin › Access reviews › Schedules**. Each run starts an ordinary review. A run is skipped, with its reason and a built-in `access_review_skipped` alert, while the schedule's previous review is still open. Missed runs aren't backfilled. See [Access reviews](/docs/administration/access-reviews).
+
+## Also in this release
+
+- **Admission sheds a stalled request.** A request that waits more than 1.5 seconds behind its workspace's or key's accounting rows gets `503 scope_busy` with `Retry-After: 2`, instead of queueing and pushing other settlements past their deadline. Gateway-run batch lines retry it.
+- **Claude Code on more routes.** Messages requests to OpenAI and OpenRouter models carry effort, structured output and strict tools to the provider's own controls. OpenRouter also receives thinking; OpenAI Chat Completions has no thinking control, so it's dropped there. Native Anthropic and Bedrock routes accept structured output and strict tools. See [Claude Code](/docs/using/claude-code).
+- **Failures before anything was sent** settle at zero instead of holding budget.
+- **Realtime sessions left unknown** can be resolved from evidence by a Platform Admin.
+- **Sign-in with an identity provider on a private CA** through `GATEWAY_OIDC_CA_FILE`. See [Identity](/docs/self-hosting/identity).
+- **Rolling restarts** rarely lose a request on an idle connection: after a stop signal the gateway keeps serving for `GATEWAY_SHUTDOWN_DRAIN_SECONDS` (5) and asks clients to close their connections.
+- **Job polling** refreshes up to `GATEWAY_JOB_POLL_CONCURRENCY` (4) provider jobs at once per replica.
+- **The database enforces the reservation lifecycle,** so a settled cost can't be changed by any writer.
+- **The runtime base image** moves to a digest with a patched `libzstd`.
+
+## Before you upgrade
+
+- **`GATEWAY_ADMISSION_MODE=global` is removed.** Remove the setting (or set it to `scoped`) first, or the new release won't start. Nothing changes on the default.
+- **Check your database connection budget.** `serve` now opens its whole pool before it's ready. `(replicas + surge) × GATEWAY_DATABASE_MAX_CONNECTIONS`, plus one session per replica, the migrator and backups, must fit PostgreSQL's `max_connections` or the pooler's `max_client_conn`. The chart's defaults with a direct connection (3 replicas, pool 32) don't fit PostgreSQL's default of 100. If it doesn't fit, new pods stop with a message naming `GATEWAY_DATABASE_MAX_CONNECTIONS` while the old pods keep serving. See [Scaling](/docs/self-hosting/scaling).
+- **JSON bodies that parse into more than 16 MiB of structure** get `413`. Real requests are far below it.
+- **Provider errors inside a non-streamed `200`** are classified like the same error in a stream: a rate limit or quota error now fails over and is retried by batch lines like an HTTP `429`. Review routing policies and batch retry limits.
+- **OpenRouter requests with a `strict:true` tool** send `provider.require_parameters:true`, so they go only to providers that support every sent parameter, or get `400`.
+- **Native Anthropic routes refuse a replayed thinking block without a signature.**
+- **A provider response whose JSON names a member twice** is refused as `invalid_upstream_response`. None of the supported providers does this.
+- **A video holds a "jobs at once" slot** from when it's recorded, instead of a "requests at once" slot.
+- **Helm:** `gateway.terminationGracePeriodSeconds` defaults to 180 seconds (was 150), the Pooler's PgBouncer image is pinned by digest, and its `max_client_conn` default rises from 200 to 500. The Pooler pods are replaced once.
+- **`bootstrap-dev` and `bootstrap-demo`** refuse an installation already in use.
+- **New settings,** each checked at startup: `GATEWAY_MAX_BODY_BYTES_IMAGE_INPUT`, `GATEWAY_IMAGE_INPUT_BUFFER_BYTES`, `GATEWAY_COUNT_TOKENS_PER_KEY_PER_MINUTE`, `GATEWAY_COUNT_TOKENS_PER_CONNECTION_PER_MINUTE`, `GATEWAY_COUNT_TOKENS_CONCURRENCY`, `GATEWAY_SHUTDOWN_DRAIN_SECONDS`, `GATEWAY_JOB_POLL_CONCURRENCY` and `GATEWAY_OIDC_CA_FILE`. See [Configuration](/docs/self-hosting/configuration).
+
+## Upgrade guide
+
+Twelve migrations, `0088` to `0099`, and new runtime grants that **must be applied before the new binary starts**. Each migration sets a 10-second lock timeout and rolls back cleanly if it can't get a lock; several take exclusive locks on routes, connections, jobs and alert tables while they run.
+
+<Steps>
+<Step>
+
+### Check first
+
+Remove `GATEWAY_ADMISSION_MODE=global`, check the connection budget and your Helm values, and on the v0.19.0 database run this query, which must return nothing:
+
+```sql
+SELECT id FROM async_jobs WHERE kind <> 'video' AND (video_seconds IS NOT NULL OR video_size IS NOT NULL);
+```
+
+</Step>
+<Step>
+
+### Back up
+
+Back up the database and the file store with `scripts/backup.py`, run `verify`, and run a restore drill.
+
+</Step>
+<Step>
+
+### Stop every replica
+
+Stop traffic and scale every replica and batch runner to 0. A v0.19.0 replica stops being ready once `0088` commits. With Helm, the migrate hook runs while old pods are still up unless you scale them down first.
+
+</Step>
+<Step>
+
+### Migrate and grant
+
+As the migrator, run `open-model-gateway migrate`, then `open-model-gateway grants apply`, then `grants verify`. With Helm, `helm upgrade --set migrations.run=true` does the first two. If `0098` or `0099` stops with rows to fix, it names them and the query to find them; fix them and run `migrate` again.
+
+</Step>
+<Step>
+
+### Start and check
+
+Start v0.20.0 and wait for `/health/ready` to report `schema: ok`. Check metrics, sign-in and one inference request.
+
+</Step>
+</Steps>
+
+Going back means restoring the backup into a new database with the v0.19.0 image and the matching file store. Coming from an earlier release, first follow the [v0.19.0 upgrade guide](/docs/releases/v0-19-0#upgrade-guide) and the guides it links.
+
+## Known limitations
+
+- Guardrails check input only, monitor or block (no redaction yet), and can't read images, audio or encoded documents.
+- The gateway doesn't store finished videos, OpenRouter doesn't serve video, and video options have no dashboard form.
+- Image URLs, files and audio input are refused, and Chat Completions and Responses batch lines refuse images.
+- Sharing the admission gate fairly between workspaces is measured but not in this release.
+
+## Upgrading
+
+The image is `ghcr.io/bitop-dev/open-model-gateway:v0.20.0@sha256:1bb047a4404161b578232a3857623edb69510ab25e51926e0b041bfb12fc0c19`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.20.0) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.

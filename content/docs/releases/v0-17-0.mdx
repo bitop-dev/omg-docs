@@ -1,0 +1,52 @@
+---
+title: v0.17.0
+description: Start-up failures release their job leases, realtime protocol errors fail the session, more accounting failures are counted, lost upstream connections are measured, and Bedrock stream exceptions are classified by type.
+---
+
+Released 2026-11-15. No migrations.
+
+Fixes to how the gateway ends and accounts for a few failures, a count of lost upstream connections, and a large round of checks in CI and the tests that change nothing in how the gateway runs.
+
+## Fixes
+
+- **A failed start-up releases its job leases.** When `serve` fails after taking its background job leases, for example on a busy port, it now releases them before exiting, so another replica can take the jobs at once. Each release waits at most 2 seconds; with 11 leases, allow up to about 22 seconds in the pod's termination grace period against a database that doesn't answer. A release that fails logs `work lease not released; it ends at expiry`.
+- **A realtime client that breaks the WebSocket protocol no longer ends as a clean stop.** Text that isn't valid UTF-8 gets an `invalid_payload` error event and close code `1007`, and any other protocol violation a `protocol_error` event and close code `1002`. Both fail the session with `invalid_request_error`. A connection lost without a close frame is recorded `cancelled`, like a dropped HTTP request, and no longer counts as a healthy result for the route. Reports that count realtime sessions by outcome will see the shift.
+- **More accounting failures are counted.** `gateway_accounting_failures_total` gains six stages: `realtime_admission`, `realtime_settlement`, `job_storage`, `job_settlement`, `maintenance` and `key_authentication`. A failed key lookup now logs the `accounting unavailable` warning as well as its existing error line.
+- **Bedrock stream exceptions are classified by type.** A throttled Bedrock stream is now `rate_limit_error`, a `validationException` (the client's input) no longer counts against the route's health, and a model timeout is `timeout_error`. Before, every exception in a stream was `upstream_unavailable`, so repeated invalid requests could open a route's circuit breaker.
+- **A rejection inside a returned stream on a free price** no longer settles as a known zero: its usage stays unknown and its (zero) hold stays, like other in-stream failures. Such holds don't affect budgets, but they block archiving their month until resolved.
+
+## Lost connections to upstreams
+
+A request written to a pooled connection just as the upstream closes it on its own idle timeout is lost, and the caller sees a failed request. Pooled outbound connections are now dropped after an idle time shorter than their upstream's: 20 seconds for OpenAI, OpenRouter, Anthropic and Bedrock, 3 seconds for S3, 4 seconds for local endpoints and 10 seconds for telemetry, audit and webhook exports (it was 90 seconds for all). These are fixed values, not settings.
+
+The new counter `gateway_upstream_connection_lost_total{client}` counts requests that still lose their connection. No series exists until the first loss. Nothing is resent.
+
+## Before you upgrade
+
+- **Dashboards and alerts** that list accounting failure stages by name need the six new stages. The example Prometheus rules in `deploy/monitoring` now include `GatewayAccountingFailures` (warning) and `GatewaySettlementAccountingFailures` (critical), and the example Grafana dashboard a panel for them: copy them again if you use them.
+- **Two log events have a new target:** `management storage error` is now `open_model_gateway::management::errors`, and `adapter request validation returned an error outside its contract` is `open_model_gateway::inference::attempt`. Prefix filters still match.
+- **Expect new connections** to cloud providers when requests are more than 20 seconds apart.
+- `scripts/staging.py` refuses a `staging.env` with a key set twice or Windows line endings.
+
+## Upgrade guide
+
+No migrations and no runtime grant changes: the schema stays at `0080`. From v0.16.0 or v0.15.x, deploy v0.17.0 by digest as a normal rolling update. Going back is a redeploy of the v0.16.0 image; realtime sessions recorded as failed and unknown holds written by v0.17.0 stay as written.
+
+Coming from an earlier release, first follow the [v0.15.0 upgrade guide](/docs/releases/v0-15-0#upgrade-guide) and the guides it links.
+
+## Also in this release
+
+- **The release image** has a refreshed distroless base, and its build excludes `.env` files, `.local/` and credential files.
+- **CI** scans every commit for secrets, lints the build that ships, pins its database images by digest and every job that builds or signs an image, and the compiler now enforces that every outbound HTTP client goes through the gateway's outbound address policy. None of this changes how the gateway runs.
+- **Branch images** are built for linux/arm64 as well as linux/amd64. Release images already were.
+
+## Known limitations
+
+- A request sent on a connection the upstream closes at that instant is still lost. A local server whose keep-alive is shorter than 4 seconds still loses requests, and there's no per-endpoint setting.
+- Provider errors inside a returned stream outside Bedrock are classified as an invalid upstream response and don't count against the route's health (fixed in [v0.18.0](/docs/releases/v0-18-0)).
+- A video or batch job the provider accepted and then failed settles as zero tokens on an all-free price, rather than unknown (fixed in v0.18.0).
+- Live provider, SSO and production testing wasn't repeated for this release.
+
+## Upgrading
+
+The image is `ghcr.io/ncecere/open-model-gateway:v0.17.0@sha256:fcf4d57aa9c4a235457a1841c658fd367411f5c05192c56d6d4728570f1a9f24`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.17.0) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.

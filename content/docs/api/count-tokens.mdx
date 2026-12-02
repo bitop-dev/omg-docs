@@ -1,0 +1,62 @@
+---
+title: Count tokens
+description: POST /v1/messages/count_tokens counts a Messages request's input tokens without running it. Counts are never billed.
+---
+
+```http
+POST /v1/messages/count_tokens
+anthropic-version: 2023-06-01
+x-api-key: omg_...
+```
+
+```json
+{
+  "model": "example/assistant",
+  "system": "You answer in one sentence.",
+  "messages": [{"role": "user", "content": "What is a cache write?"}]
+}
+```
+
+```json
+{"input_tokens": 18}
+```
+
+From v0.20.0, Open Model Gateway answers Anthropic's token-counting endpoint, as the Anthropic SDKs' `messages.countTokens` and Claude Code call it. `/v1/messages/count_tokens?beta=true` is the same endpoint.
+
+## Request
+
+- The same key, workspace and model rules as [Messages](/docs/api/messages): an inference key as `x-api-key` or `Authorization: Bearer`, and a model your key may use that serves Messages.
+- The same headers (`anthropic-version`, `anthropic-beta`) and the same fields: `model`, `messages`, `system`, `tools`, `tool_choice`, `thinking`, `output_config` and the top-level `cache_control`. System messages inside `messages` and their beta parts are accepted as on Messages.
+- Generation controls are refused with `400` naming the field: `max_tokens`, `stream`, `temperature`, `top_p`, `top_k`, `stop_sequences`, `metadata` and `context_management`.
+- The route's own rules apply as for a real request: for example, structured output is refused on self-hosted routes.
+
+Errors use Anthropic's shape, as on Messages. An unknown model, or one your key can't use, is `404`; a model with no route serving Messages is `501`.
+
+## Which count you get
+
+The gateway picks the route a real request would use first (there is no failover) and says which kind of count it returns in the `x-omg-token-count` header:
+
+| Route | Count | Header |
+|---|---|---|
+| Anthropic | Anthropic's own count, asked with the connection's credential (your key is never forwarded). | `x-omg-token-count: provider` |
+| Every other route | The gateway's estimate: the UTF-8 bytes of the text, tool calls, tool results and tool definitions, divided by four and rounded up. | `x-omg-token-count: estimate; method=utf8-bytes-div-4` |
+
+The estimate is an approximation, not the model's tokenizer, and can be off in either direction: code and non-Latin scripts usually take more tokens per byte. Earlier thinking blocks aren't counted. A model with routes on several providers can answer `provider` for one count and `estimate` for the next, as routing picks.
+
+**Images.** Anthropic's count includes images. The estimate counts text only, so a route that would estimate refuses a request with an image with `400` naming `image`. Claude Code then falls back to its own estimate. A request with images may exceed 2 MiB, under the same rules as [Messages](/docs/api/messages#images).
+
+## Cost and limits
+
+A count is never billed. It writes no request, hold or usage, doesn't appear in Logs or usage, and doesn't use your key's budget or request-rate allowance: a key that is over its budget can still count.
+
+Counts have their own limits instead, per gateway replica, unless the operator changed them:
+
+- 60 counts a minute per key;
+- 600 counts a minute per Anthropic connection, across all keys (provider counts only);
+- 8 counts running at once, at most 2 of them for one key.
+
+Past any of them the count gets `429 rate_limit_error`. When every route of the model is cooling down, the count gets `503`, as a real request would.
+
+## Guardrails
+
+The workspace's [guardrail rules](/docs/using/guardrails) check a count's input as they check a request's: a blocking rule that finds something refuses the count. Rules that ask a detector model never judge a count. Under such a rule set to block, the count is answered with the gateway's estimate (never Anthropic's count, which would send the text) and a request with an image is refused with `guardrail_not_supported`.

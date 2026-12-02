@@ -29,10 +29,11 @@ The error names the variable and the reason, such as `secret configuration: OPEN
 | `GATEWAY_INFERENCE_BASE_URL` | unset (the dashboard's origin plus `/v1`) | The inference address shown to signed-in people on key and model pages, such as `https://api.example.edu/v1`, when inference has its own host. New in v0.7.0. Helm: `gateway.inferenceBaseUrl`. [Details below](#separate-inference-host). |
 | `GATEWAY_WEB_DIR` | unset (container: `/app/web`) | Directory of the built dashboard. Unset serves the APIs only. An invalid directory stops startup. |
 | `GATEWAY_ENV_FILE` | unset | Load this file instead of `./.env`. |
-| `GATEWAY_DATABASE_MAX_CONNECTIONS` | `10` | Database pool size per replica, 2 to 500. |
-| `GATEWAY_MAX_CONCURRENT_REQUESTS` | `128` | Inference requests at once per replica, 1 to 10,000. Beyond it: `429`. |
+| `GATEWAY_DATABASE_MAX_CONNECTIONS` | `10` | Database pool size per replica, 2 to 500. From v0.20.0, `serve` opens every connection before it listens and keeps them open, so size the database for all of them ([Scaling](/docs/self-hosting/scaling#database-connections)). |
+| `GATEWAY_MAX_CONCURRENT_REQUESTS` | `128` | Inference requests at once per replica, 1 to 10,000. Beyond it: `429`. From v0.22.0 it must be lower than `GATEWAY_MAX_CONNECTIONS` ([below](#connection-bounds)), or no command starts. |
 | `GATEWAY_REQUEST_TIMEOUT_SECONDS` | `120` | Inference deadline, 1 to 3,600 seconds, including time waiting for admission. |
-| `GATEWAY_METRICS_ADDR` | unset (off) | Separate Prometheus listener, such as `127.0.0.1:9464`. Must differ from `GATEWAY_LISTEN`. |
+| `GATEWAY_METRICS_ADDR` | unset (off) | Separate operations listener for Prometheus `/metrics` and, from v0.22.0, the liveness check `/health/live`, such as `127.0.0.1:9464`. Must use a different port from `GATEWAY_LISTEN`. Keep it off the public network. |
+| `GATEWAY_SHUTDOWN_DRAIN_SECONDS` | `5` | New in v0.20.0. After the first stop signal, how long (0 to 30 seconds) the gateway keeps serving while asking HTTP/1.1 clients to close their connections, before it closes idle ones. A second signal ends it; `0` closes them at the signal. Count it in your stop timeout (Docker and Compose allow 10 seconds by default). |
 | `RUST_LOG` | `open_model_gateway=info` | Log filter. Logs are JSON on standard error. Don't turn on debug logging for other targets (such as `RUST_LOG=debug` or `reqwest=debug`) in production: the HTTP libraries' own debug logs name every host and address the gateway connects to. |
 
 ### Separate inference host
@@ -44,13 +45,32 @@ Set `GATEWAY_INFERENCE_BASE_URL` when inference is published on a different host
 - It doesn't configure your proxy, ingress or routing: publish the inference host yourself. The dashboard still calls the API on its own origin.
 - Keep `GATEWAY_PUBLIC_URL` on the dashboard's origin, for sign-in and CSRF.
 
-## Scaling
+## Connection bounds
 
-New in v0.4.0; none of these change an existing default. See [Scaling](/docs/self-hosting/scaling) for what each one is for.
+New in v0.22.0. The gateway bounds its own connections, on the public listener and the metrics listener, so a client can't hold them by sending slowly, staying silent or not reading. It serves HTTP/1 only: a connection that opens with cleartext HTTP/2 ("prior knowledge") is closed.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GATEWAY_ADMISSION_MODE` | `scoped` | `global` restores the pre-v0.4.0 installation-row admission protocol, as a one-release rollback. Any other value fails startup. |
+| `GATEWAY_HEADER_READ_TIMEOUT_SECONDS` | `30` | 1 to 300. A connection that hasn't sent a complete request head in this time, from its accept or from a later request's first byte, is closed. |
+| `GATEWAY_IDLE_TIMEOUT_SECONDS` | `120` | 1 to 3,600. A keep-alive connection with no request in flight is closed after this long. |
+| `GATEWAY_WRITE_STALL_TIMEOUT_SECONDS` | `60` | 1 to 3,600. A connection whose client reads nothing for this long, while the gateway waits to write to it, is closed. |
+| `GATEWAY_MAX_CONNECTIONS` | `512` | 1 to 1,000,000. Open connections per replica on the public listener. Past it a new connection gets `503 too_many_connections` with `Retry-After: 1` and is closed. The metrics listener's cap is a fixed 32. |
+
+- **The cap must be greater than `GATEWAY_MAX_CONCURRENT_REQUESTS`,** or every command stops at startup, `migrate` and `grants` included, naming both. It counts idle keep-alive connections too, so leave room for your proxy's idle pool, and raise it whenever you raise the concurrency limit. It must also fit under the process's file descriptor limit with the database pool; 512 fits the common soft limit of 1,024.
+- **Keep your proxy's idle timeout shorter than the gateway's,** so the proxy closes an idle connection first. Otherwise a request it sends just as the gateway closes one is lost. Traefik's default (90 seconds), nginx's upstream keep-alive (60 seconds) and Node's `fetch` (4 seconds) are already shorter than 120. Lower the proxy's first if you lower `GATEWAY_IDLE_TIMEOUT_SECONDS`.
+- **Streams, slow uploads and WebSockets** are never cut by the head and idle timers, since a request is in flight. The write-stall timeout applies to every connection: a stream whose client reads nothing for 60 seconds is closed. Raise it if a client legitimately pauses reading for longer.
+- A client that has sent its request head and then trickles its body is held only by the deadlines its route sets (image input and uploads have them), and still counts against the cap.
+- `gateway_http_connections_refused_total{listener}` counts connections refused at a cap.
+
+See [Metrics and monitoring](/docs/self-hosting/metrics-and-monitoring#health-checks) for why liveness belongs on the metrics listener.
+
+## Scaling
+
+New in v0.4.0. See [Scaling](/docs/self-hosting/scaling) for what each one is for.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GATEWAY_ADMISSION_MODE` | `scoped` | `scoped`, or unset, is the only accepted value. The `global` mode was removed in v0.20.0: `global`, or any other value, stops startup before the database is contacted. |
 | `GATEWAY_CONFIG_CACHE` | `on` | `off` turns off per-replica caches of pre-admission reads (no `LISTEN` connection, no version poll). Admission always re-checks live either way. |
 | `GATEWAY_LISTEN_DATABASE_URL` | `DATABASE_URL` | The one session connection per replica that `LISTEN`s for configuration changes. Point it at PostgreSQL directly (never a transaction-mode PgBouncer). |
 | `GATEWAY_REPORTING_DATABASE_URL` | unset | An optional read-only reporting replica (or pooler) for reports, usage and logs only, never for admission or settlement. |
@@ -68,6 +88,7 @@ New in v0.4.0; none of these change an existing default. See [Scaling](/docs/sel
 | `GATEWAY_OIDC_CLIENT_SECRET` | unset | For confidential clients. Or set `GATEWAY_OIDC_CLIENT_SECRET_FILE`. |
 | `GATEWAY_OIDC_GROUPS_CLAIM` | `groups` | The ID-token claim that lists groups. A dotted path reaches into nested claims. |
 | `GATEWAY_SCIM_TOKEN_ENV` | unset (SCIM off) | The **name** of the variable holding the SCIM bearer token (32 to 1,024 printable characters). Needs OIDC. |
+| `GATEWAY_OIDC_CA_FILE` | unset (public roots) | New in v0.20.0. A PEM file of extra CA certificates, added to the public roots for sign-in only (discovery, token exchange and signing keys), for an identity provider on a private CA. Read at startup; it must hold only valid CA certificates, at most 1 MiB, and needs OIDC configured. Helm: `secrets.oidc.ca`. |
 
 ### Sign-in limits and sessions
 
@@ -121,7 +142,7 @@ New in v0.6.0.
 
 Every outbound connection follows one address policy: metadata, link-local and reserved addresses are always refused, loopback is allowed only with `GATEWAY_ENV=development`, and private addresses (RFC 1918, `100.64.0.0/10`, IPv6 unique-local) only inside this list. Public addresses are allowed. Approved self-hosted model servers in `GATEWAY_LOCAL_UPSTREAMS` keep their own pinned approval and need no entry here; from v0.9.0 an approval in a reserved, documentation or benchmarking range stops startup, as such an address is refused everywhere else.
 
-- The list is read before every command, `healthcheck` included. An invalid address or prefix, host bits set, or an IPv4 network written in IPv6 form stops them all.
+- The list is read before every command except `healthcheck`, `schema-version` and `archive verify`. An invalid address or prefix, host bits set, or an IPv4 network written in IPv6 form stops the rest.
 - List an identity provider, S3-compatible store or AWS private endpoint on a private network, or sign-in (at startup) and those requests fail with a message that names this variable.
 - Over Tailscale, list only the addresses you need, never all of `100.64.0.0/10`.
 
@@ -260,8 +281,9 @@ See [File storage](/docs/self-hosting/file-storage).
 | `GATEWAY_JOB_POLL_INTERVAL_SECONDS` | `30` | How often provider jobs (native batches, videos) are polled, 0 to 3,600. `0` turns polling off, and native batches stop being processed. |
 | `GATEWAY_BATCH_WORKERS` | `4` | Gateway-run batch lines at once per process, 0 to 256. `0` turns the batch runner off. |
 | `GATEWAY_BATCH_CONCURRENCY` | `2` | Lines of one batch at once, 1 to 64. |
+| `GATEWAY_JOB_POLL_CONCURRENCY` | `4` | New in v0.20.0. Provider jobs one process refreshes at once, 1 to 32. Each refresh holds a database connection while it writes, so count them in `GATEWAY_DATABASE_MAX_CONNECTIONS`. |
 
-Each route also has its own batch capacity and gates, set in the dashboard rather than with variables: see [Batch scheduling](/docs/administration/batch-scheduling). A route's server metrics URL must belong to an endpoint approved in `GATEWAY_LOCAL_UPSTREAMS`.
+Each route also has its own batch capacity and gates, set in the dashboard rather than with variables: see [Batch scheduling](/docs/administration/batch-scheduling). A route's server metrics URL must belong to an endpoint approved in `GATEWAY_LOCAL_UPSTREAMS`. From v0.22.0 it can carry a bearer token or a basic password for a metrics endpoint behind an authenticating proxy: an `env:NAME` reference to a variable listed in `GATEWAY_SECRET_ENV_ALLOWLIST`.
 
 ## Request size limits
 
@@ -277,8 +299,33 @@ Each route also has its own batch capacity and gates, set in the dashboard rathe
 | `GATEWAY_AUDIO_MAX_UPLOAD_BYTES` | 25 MiB | 1 KiB to 64 MiB (the audio file itself) |
 | `GATEWAY_AUDIO_SPEECH_MAX_INPUT_CHARS` | 4,096 | 1 to 100,000 |
 | `GATEWAY_AUDIO_SPEECH_MAX_OUTPUT_BYTES` | 64 MiB | 64 KiB to 1 GiB |
+| `GATEWAY_MAX_BODY_BYTES_IMAGE_INPUT` | 20 MiB | 2 MiB to 141,907,772 bytes. New in v0.20.0: the largest Chat Completions, Responses, Messages or token count body that carries inline images. |
+| `GATEWAY_IMAGE_INPUT_BUFFER_BYTES` | 48 MiB | 0 to 64 GiB. New in v0.20.0: per replica, the bodies above 2 MiB in flight at once on those routes and image edits; one key holds at most half. `0` admits no body above 2 MiB. Raise it only with the container's memory limit. |
+| `GATEWAY_MAX_BODY_BYTES_IMAGE_EDITS` | 20 MiB, or one key's share of the buffer when smaller | 2 MiB to one key's share of the buffer. New in v0.21.0: the largest image edit body, images included. |
+| `GATEWAY_FILE_INPUT_READS_PER_KEY_PER_MINUTE` | 120 | 1 to 100,000. New in v0.21.0: per replica, stored files each key's requests may read by `file_id` per minute. Past it: `429 file_reads_rate_limited`. |
 
-Other JSON bodies are fixed at 2 MiB, and provider responses at 4 MiB.
+Other JSON bodies are fixed at 2 MiB. From v0.20.0 every JSON body is also refused with `413` if it would parse into more than 16 MiB of structure beyond its own bytes; real requests are far below that.
+
+## Token counting
+
+New in v0.20.0, for `POST /v1/messages/count_tokens`. Counts are never billed and don't use a key's request rate, so each replica limits them separately. Beyond any limit a count gets `429`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GATEWAY_COUNT_TOKENS_PER_KEY_PER_MINUTE` | `60` | Counts per key per minute, 1 to 100,000. |
+| `GATEWAY_COUNT_TOKENS_PER_CONNECTION_PER_MINUTE` | `600` | Counts sent to the provider (native Anthropic routes) per provider connection per minute, across all keys, 1 to 1,000,000. |
+| `GATEWAY_COUNT_TOKENS_CONCURRENCY` | `8` | Counts at once, 1 to 1,024, from a pool separate from `GATEWAY_MAX_CONCURRENT_REQUESTS`. One key holds at most 2. |
+
+## Guardrails
+
+New in v0.21.0. Guardrail rules themselves are set in the dashboard ([Guardrails](/docs/administration/guardrails)); these bound what they may use on each replica. The defaults need no change.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GATEWAY_GUARDRAIL_MAX_CONCURRENT` | `32` | Detector calls (a System One or LLM judge rule's call to its model) at once, 1 to 10,000, from a pool separate from `GATEWAY_MAX_CONCURRENT_REQUESTS`. A workspace holds at most a quarter. |
+| `GATEWAY_GUARDRAIL_MAX_OUTPUT_BYTES` | 4 MiB | How much of one response the output rules read, 64 KiB to 16 MiB. The rest is forwarded unread and recorded as skipped. |
+| `GATEWAY_GUARDRAIL_HELD_OUTPUT_BYTES` | 256 MiB | Output held for its check under Block rules, 1 MiB to 16 GiB. A workspace holds at most a quarter. Raise it only with the container's memory limit. |
+| `GATEWAY_GUARDRAIL_OUTPUT_HOLDBACK_BYTES` | `512` | How far a Stop rule's stream runs behind what it has read, 320 to 4,096. Also bounds a Stop rule's custom patterns. Keep it the same on every replica. |
 
 ## Realtime
 

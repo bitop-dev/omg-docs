@@ -13,7 +13,7 @@ Administrators decide what happens: which providers and models are connected, wh
 
 <Cards>
   <Card title="One API, many providers" href="/docs/using/calling-the-api">
-    OpenAI-style Chat Completions, Responses, embeddings, images, audio and files, and Anthropic-style Messages, routed to OpenAI, Anthropic, Amazon Bedrock, OpenRouter or approved self-hosted servers (vLLM, SGLang, Ollama). Each supported subset is published as an OpenAPI 3.1 contract.
+    OpenAI-style Chat Completions, Responses, embeddings, images, audio, video and files, and Anthropic-style Messages with token counting, routed to OpenAI, Anthropic, Amazon Bedrock, OpenRouter or approved self-hosted servers (vLLM, SGLang, Ollama). Each supported subset is published as an OpenAPI 3.1 contract and checked against the official SDKs.
   </Card>
   <Card title="Workspaces and keys" href="/docs/getting-started/concepts">
     Everyone gets a private personal workspace. Teams and Projects are shared workspaces with their own members, service accounts and limits. Keys belong to exactly one workspace.
@@ -25,10 +25,13 @@ Administrators decide what happens: which providers and models are connected, wh
     Prices you configure, pinned to each request, in exact integer micro-dollars. Unknown usage is shown as unknown, never as zero. Weekly or monthly cost reports can be scheduled, with an email link when each is ready.
   </Card>
   <Card title="Your identity provider" href="/docs/administration/sso-groups">
-    Sign-in with OpenID Connect, roles and memberships from signed group claims, and optional SCIM provisioning.
+    Sign-in with OpenID Connect, roles and memberships from signed group claims, optional SCIM provisioning, reviewed onboarding templates and scheduled access reviews.
+  </Card>
+  <Card title="Guardrails" href="/docs/administration/guardrails">
+    Policies that monitor, block or redact secrets, personal data and your own patterns in requests, and check responses, with optional model-based detectors.
   </Card>
   <Card title="Batches and files" href="/docs/using/batches">
-    An OpenAI-compatible Files API on an encrypted file store, and batches for any model: on the provider's batch API or run by the gateway line by line.
+    An OpenAI-compatible Files API on an encrypted file store, files referenced in chat requests, stored videos, and batches for any model: on the provider's batch API or run by the gateway line by line.
   </Card>
 </Cards>
 
@@ -36,7 +39,7 @@ Administrators decide what happens: which providers and models are connected, wh
 
 Open Model Gateway is one Rust service. It serves the inference API (`/v1/*`), the management API (`/api/v1/*`) that the dashboard and scripts with admin API tokens use, health checks (`/health/*`) and, optionally, the dashboard itself, a React app built ahead of time. There is no Node.js at run time. The inference API can be published on its own address, such as `https://api.example.edu/v1`, separately from the dashboard.
 
-It stores everything in **PostgreSQL 17**. Files that the gateway owns, such as batch inputs and results, go to an encrypted file store on local disk or in S3-compatible storage. Redis is not needed. Most settings live in the dashboard; environment variables cover what must exist before the database is read, and every credential is a reference to a server-side secret, never a value typed into the browser. See [Self-hosting](/docs/self-hosting).
+It stores everything in **PostgreSQL 17**. Files that the gateway owns, such as batch inputs and results and finished videos, go to an encrypted file store on local disk or in S3-compatible storage. Redis is not needed. Most settings live in the dashboard; environment variables cover what must exist before the database is read, and every credential is a reference to a server-side secret, never a value typed into the browser. See [Self-hosting](/docs/self-hosting).
 
 ## Who these docs are for
 
@@ -58,11 +61,11 @@ The dashboard is checked automatically with axe against WCAG 2.2 AA rules in a b
 
 ## Project status
 
-Open Model Gateway is **pre-1.0 development software**. These docs describe **v0.10.0**, the current release (2 November 2026); see [v0.10.0](/docs/releases/v0-10-0) and [Releases](/docs/releases). What to expect:
+Open Model Gateway is **pre-1.0 development software**. These docs describe **v0.22.0**, the current release (1 December 2026); see [v0.22.0](/docs/releases/v0-22-0) and [Releases](/docs/releases). What to expect:
 
-- The project's own notes say that local checks do not establish production readiness: live identity-provider acceptance, real-provider certification, load testing in your environment and off-host recovery are still open work. Run a pilot before people depend on it.
+- The project's own notes say that local checks do not establish production readiness: real-provider certification, a certified Claude Code run, load testing in your environment and off-host recovery are still open work, and live identity-provider acceptance has passed only once. Recent releases were tested against mock providers, with no paid provider calls. Run a pilot before people depend on it.
 - Database migrations are forward-only, and the gateway never migrates on its own. Rolling back past a migration means restoring a backup. See [Upgrades](/docs/self-hosting/upgrades).
-- Supported request fields are a deliberate subset of each vendor's API. Unsupported fields are refused with a clear error, not silently dropped. See the [API reference](/docs/api). The repository publishes the same contract as OpenAPI 3.1 documents, `docs/openapi/inference.openapi.json` and `docs/openapi/management.openapi.json`, checked against the running gateway; rules OpenAPI can't express are in their `x-omg-*` extensions, which SDK generators don't read.
+- Supported request fields are a deliberate subset of each vendor's API. Unsupported fields are refused with a clear error, not silently dropped. See the [API reference](/docs/api). The repository publishes the same contract as OpenAPI 3.1 documents, `docs/openapi/inference.openapi.json` and `docs/openapi/management.openapi.json`, checked against the running gateway; rules OpenAPI can't express are in their `x-omg-*` extensions, which SDK generators don't read. From v0.22.0 its SDK inventory lists, for every public route, what happens to each field the official OpenAI and Anthropic SDKs document.
 
 <Callout title="Costs are estimates">
   Open Model Gateway values each request with the prices an administrator configured. These are estimates for budgeting and allocation, not provider invoices.

@@ -46,13 +46,14 @@ unless your installation's operator chose other limits. Because activity is reco
 - the requests made with your keys, with their estimated cost and the app and session labels your tools sent;
 - your own audit log entries;
 - the list of files you uploaded;
-- your [requests to join a Team or Project](/docs/using/joining-a-workspace), with their reasons and outcomes.
+- your [access requests](/docs/using/joining-a-workspace), to join a Team or Project or for a model, with their reasons and outcomes.
 
 <Screenshot slot="your-data" />
 
 Choose **From** and **To** dates for the requests and audit entries: up to 93 days, ending today or earlier (the last 30 days to start with). Then choose **Download your data**.
 
 - Activity in workspaces you have since left is included, because it is your own.
+- [Access reviews](/docs/using/review-access) you took part in, or that covered your access, aren't in the file, apart from the audit entries of decisions you made yourself.
 - The file never contains key secrets, prompts or responses (the gateway doesn't store those), or the contents of your files. Download files you need through the [Files API](/docs/using/files) while they exist.
 - Very long lists are cut off and marked `truncated`; choose a shorter range to get the rest.
 - You can download your data 3 times an hour. Each download is recorded in the audit log.

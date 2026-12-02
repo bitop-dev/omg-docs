@@ -1,0 +1,134 @@
+---
+title: Guardrails
+description: What guardrail rules check in your requests, what you see when one refuses or changes a request, and how workspace owners add rules.
+---
+
+Guardrails are rules that check what you send to a model, and optionally what it sends back, inside Open Model Gateway. A rule can record what it finds, replace it before the request leaves the gateway, or refuse the request. Platform Admins set the rules every workspace of a kind gets; a workspace's owners and admins can add rules and make the platform's stricter, never weaker. Administrators: see [Guardrails](/docs/administration/guardrails).
+
+To see the rules that apply to a workspace, open **Settings › Guardrails** in it.
+
+<Screenshot slot="workspace-guardrails" />
+
+## What is checked
+
+- **Your input**, before it is routed, held against a budget or sent: every Chat Completions, Responses and Messages request, every token count, every embeddings request and each line of a batch the gateway runs.
+- **Responses**, only when a rule asks for it, on Chat Completions, Responses and Messages, streamed or not.
+- **What rules look for.** Secrets (cloud and service keys, tokens, private keys, connection strings with a password, gateway keys), personal data of the kinds a rule names (email addresses, phone numbers, payment cards, IBANs, US Social Security numbers, public IP addresses), custom patterns an administrator writes, and, on platform rules, questions put to a detector model (moderation, prompt injection, personal data, or a rubric of the administrator's own).
+- **What is never read:** images, audio, PDF documents, image generation prompts, transcription and realtime sessions. A rule decides whether such content is refused or let through unread (below). Speech (text to speech), rerank and video requests aren't checked at all.
+- **Nothing you send is stored by a guardrail.** A decision records the rule, what it did and how many distinct values it found, never the text.
+
+Pattern rules run inside the gateway. A rule that asks a detector model sends the text it reads to that model's provider; the workspace's Guardrails tab names the model and providers for each such rule.
+
+## What you see
+
+### A request is refused
+
+A refused request reaches no provider, holds nothing against your budgets and isn't charged. The error keeps the shape of the API you called. When a rule refused it, the error adds an `error.guardrail` object that names the rule by id, never the matched text:
+
+```json
+{
+  "error": {
+    "message": "Blocked by a guardrail policy; error.guardrail names the rule and the category",
+    "type": "invalid_request_error",
+    "code": "guardrail_input_blocked",
+    "param": null,
+    "guardrail": {
+      "policy_id": "…",
+      "rule_id": "…",
+      "stage": "input",
+      "category": "secret",
+      "detector": "pattern"
+    }
+  }
+}
+```
+
+On `/v1/messages` the error has Anthropic's shape, with no `code`; `error.guardrail` tells a guardrail refusal apart.
+
+`guardrail_rate_limited`, and a `guardrail_unavailable` because the gateway was too busy to check the request, come before any rule is read, so they have no `error.guardrail`. On `/v1/messages` they are a plain `rate_limit_error` and `overloaded_error`.
+
+| Code | Status | What happened | Retry? |
+|---|---|---|---|
+| `guardrail_input_blocked` | 400 | A Block rule found something in your input. | No (`x-should-retry: false`). Change the input. |
+| `guardrail_not_supported` | 400 | A rule refuses content it can't read: an image, audio or a document that isn't plain text, or a request of a kind that is never read. | No. Remove that content, or ask an administrator. |
+| `guardrail_input_too_large` | 400 | A detector model rule can't judge this much new text. | No. |
+| `guardrail_unavailable` | 503 | The gateway couldn't finish checking your request now. | Yes, after `Retry-After` (at least 1 second). A response withheld with this code is different: see below. |
+| `guardrail_detector_failed` | 503 | A rule that must run couldn't, and is set to refuse when that happens. | No. Tell an administrator. |
+| `guardrail_rate_limited` | 429 | Your key sent many requests in a minute that were refused before they ran. | Yes, after `Retry-After`. |
+
+The text beside an image is still checked: a rule that lets the image through unread can still block on what you wrote.
+
+### A value is replaced
+
+A Redact rule replaces what it finds with a placeholder before the request is sent, so the provider never sees the value: `[REDACTED:EMAIL_1]`, `[REDACTED:SECRET_1]`, `[REDACTED:CUSTOM_1]`. The same value always gets the same number within a request, numbered by first appearance. Nothing maps a placeholder back, so the reply may contain it.
+
+- By default a Redact rule replaces values in users' own text on every turn, so a conversation resent turn after turn stays the same and the provider's prompt cache keeps working. A rule can instead cover only what users sent since the assistant last replied, or users' text and tool results.
+- Assistant turns, thinking, tool calls, system and developer text, tool definitions and the output format are never changed. What a Redact rule finds there is sent as written and recorded as monitored.
+- If a value can't be replaced in place (on `/v1/messages`, a value split across two text blocks), the request is refused with `guardrail_input_blocked` rather than sent half redacted.
+
+<Callout title="Coding agents">
+A placeholder in a file an agent read can be written back into that file by the agent. For coding traffic, prefer Monitor to learn what is found, and Block for values that must never leave.
+</Callout>
+
+### A response is withheld or cut
+
+A rule with an output mode checks what the model sends back:
+
+- **Monitor** records what it finds after the response. The response is exactly what it would be without the rule.
+- **Block** holds each response until the model has finished and it is checked. You see nothing until then. If the rule finds something, a streamed response ends with an error event and no successful end; a complete response is a `400`. The code is `guardrail_output_blocked`, with `error.guardrail.stage` set to `output`.
+- **Stop** forwards a stream a little behind what it has read (512 bytes by default) and cuts it before what it finds: you get the text before it, then the same error. Tool calls are held until the response ends.
+
+**A withheld or cut response is still charged**: the provider did the work. These errors carry `x-should-retry: false` and are never retried by the gateway; a batch line whose response is refused isn't run again.
+
+A rule that couldn't check a response, and is set to refuse in that case, withholds it too, with `guardrail_unavailable`, `guardrail_detector_failed` or, past the size it reads, `guardrail_output_too_large`. Here `guardrail_unavailable` isn't worth retrying either: it has `x-should-retry: false` and no `Retry-After`, and the response was generated and charged.
+
+### Batches
+
+- In a batch the gateway runs, each line is checked like a request; a refused line fails with the same error in the error file.
+- A batch sent to the provider as a whole (a native batch) can't be read line by line. While a Block or Redact rule covers your input, or a Block or Stop rule covers responses, creating one is refused with `guardrail_not_supported`. Run it in the gateway instead: set `metadata.omg_mode` to `gateway`. See [Batches](/docs/using/batches).
+
+## Detector calls are billed to your key
+
+A rule that asks a detector model makes a request of its own for each request it checks: a detector call. It is billed to your key and workspace and counts against your budgets and limits, also when your request is then refused.
+
+- **Logs** never lists a detector call as one of your requests. Your request's page lists its detector calls with their model, status and cost.
+- **Usage and costs** counts only your own requests in its request counts, but its spend and tokens include detector calls. Explore can break spend down by purpose (your requests or guardrails). See [Usage and costs](/docs/using/usage-and-costs).
+
+## Finding decisions in Logs
+
+A refused request is listed in [Logs](/docs/using/logs) with the status **Refused by guardrails**: it has no attempt, so nothing was sent or charged. Other requests show their guardrail decisions under their status. Filter the Requests tab with **Guardrails** (Any decision, Refused, Monitored, Redacted, Blocked, Could not check, Not readable).
+
+A request's page lists its **Guardrail decisions**: the outcome, the category (with the kind for personal data, such as Personal data · Payment card), whether it was the input or the response, the layer and rule that decided, and how many distinct values matched. Members see their own requests; workspace owners and admins see everyone's.
+
+<Screenshot slot="request-guardrail-refused" />
+
+## Workspace rules
+
+Everyone in a workspace sees **Settings › Guardrails**: what is checked, and the **Rules in effect**, each with who set it (the workspace kind's default, a platform override for this workspace, or this workspace) and one sentence on what it inspects and where the text goes. Members see how many patterns a custom rule has, never the patterns.
+
+A Team or Project's owners and admins, and the owner of a personal workspace, can also:
+
+- **Add rule** under **This workspace's rules**: a secrets, personal-data or custom-pattern rule, checked inside the gateway. Workspaces can't add detector model rules; Platform Admins can.
+- **Edit** or **Remove** the workspace's own rules.
+- **Tighten** a platform rule: a stricter action, refusing what it lets through unread, checking responses, or for a detector model rule a lower threshold or reading all turns. A tightening can never weaken a rule.
+
+<Screenshot slot="workspace-guardrail-rule" />
+
+The rule dialog asks:
+
+- **Looks for**: secrets and custom patterns, or personal data and its **Kinds**. No kind is ticked to begin with.
+- **On input**: Monitor (record and let the request go on), Redact (replace before sending, generation requests only, with **Replace in**) or Block (refuse).
+- **On responses**: Off, Monitor, Stop or Block.
+- **Requests**: generation, embeddings, and the kinds that are never read (image generation, transcription, realtime sessions). Naming those only matters for what the rule does with content it can't read.
+- **What it can't read**: refuse the request, or let it through unread and record it. Before you save a Block rule that would refuse every request of a kind, the dialog says so.
+- **If the rule can't run**: refuse the request, or let it go on and record it. On input this applies only when the rule can't run at all: a request the gateway is too busy to check is refused with a `503` whatever this says. For a Stop or Block rule on responses it also covers a busy gateway and a response larger than the rule reads. Set to let it go on, such a response is sent unchecked and recorded as skipped; set to refuse, it is withheld and still charged.
+
+If another admin changed the rules while you had the page open, saving is refused and the page reloads the current rules: check them and save again.
+
+### Personal-data rules
+
+Each kind checks what it matches: card numbers need a valid check digit, IBANs a valid check, public IP addresses only (never private ones), and email addresses at reserved example domains are skipped. Other countries' identifiers need a custom pattern.
+
+Expect some false positives. Random runs of 13 to 19 digits pass the card check about 1 time in 60, and a table of four-digit numbers in rows of four looks like cards more often. Start with **Monitor**, read the decisions per kind in Logs for a while, then block the kinds that must never leave, such as payment cards, IBANs and US Social Security numbers.
+
+Rules read text as it is sent: full-width digits, zero-width characters, encoded values and a value split across messages aren't found.

@@ -1,9 +1,12 @@
 ---
 title: File storage
-description: The encrypted file store for files and batches, on Amazon S3, MinIO, RustFS, other S3-compatible stores or local disk, and its encryption keys.
+description: The encrypted file store for files, batches and finished videos, on Amazon S3, MinIO, RustFS, other S3-compatible stores or local disk, and its encryption keys.
 ---
 
-The gateway keeps the files it owns (Files API uploads, batch inputs and results) in an encrypted object store. It is **off by default**. While it is off, `/v1/files` and batches don't work, and the kinds of file that hold customer content can't be turned on in Admin.
+The gateway keeps the files it owns (Files API uploads, batch inputs and results, and from v0.21.0 finished videos) in an encrypted object store. It is **off by default**. While it is off, `/v1/files`, batches and, from v0.21.0, video generation don't work, and the kinds of file that hold customer content can't be turned on in Admin.
+
+- **Videos.** From v0.21.0 the gateway stores each finished video once, up to 512 MiB, counted toward the workspace's storage quota and kept for the **Video outputs** retention (7 days by default). Allow **Video outputs** in Admin › Settings › Data & privacy before anyone creates a video. Size the store for it.
+- **Files in requests.** From v0.21.0 Chat Completions and Responses can reference an uploaded image, PDF or text file by `file_id`; the gateway reads it from the store before admission, at most `GATEWAY_FILE_INPUT_READS_PER_KEY_PER_MINUTE` files per key per minute on each replica ([Configuration](/docs/self-hosting/configuration#request-size-limits)).
 
 Every object is encrypted by the gateway before the backend sees it, whatever the backend, and the database holds metadata only.
 
@@ -133,7 +136,7 @@ Add a new first key at once. Re-wrapping doesn't help against someone who also c
 
 ## Retention and the sweeper
 
-What may be stored, and for how long, is set in **Admin › Settings › Data & privacy › Storage** (see [Settings](/docs/administration/settings#storage)). `serve` sweeps every minute: it deletes expired files and abandoned uploads (after a day), at most 200 per run, safely across replicas. Database rows are never deleted: a deleted file keeps its metadata, without its name.
+What may be stored, and for how long, is set in **Admin › Settings › Data & privacy › Storage** (see [Settings](/docs/administration/settings#storage)). `serve` sweeps every minute: it deletes expired files and abandoned uploads (after a day), at most 200 per run, safely across replicas. From v0.21.0 it also removes a stored video that no job names two hours after it was written. Database rows are never deleted: a deleted file keeps its metadata, without its name.
 
 ```sh
 open-model-gateway files sweep --once [--limit 1000]   # one sweep now

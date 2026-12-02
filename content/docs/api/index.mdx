@@ -6,10 +6,10 @@ description: The inference API's endpoints, conventions and the subset of each v
 Open Model Gateway has two HTTP APIs:
 
 - **The inference API** under `/v1`, authenticated with [API keys](/docs/using/api-keys). It follows the OpenAI API, plus Anthropic's Messages API, so the official SDKs work against it. This reference covers it.
-- **The management API** under `/api/v1`, used by the dashboard with browser sessions and, from v0.8.0, by scripts with [admin API tokens](/docs/administration/admin-api-tokens). API keys can't use it. See [Management API](/docs/api/management-api).
+- **The management API** under `/api/v1`, used by the dashboard with browser sessions and by scripts with [admin API tokens](/docs/administration/admin-api-tokens). API keys can't use it. See [Management API](/docs/api/management-api).
 
 <Callout title="A supported subset, on purpose">
-  Each endpoint accepts a documented subset of the vendor's API, and each provider supports a subset of that. Anything outside it is refused with an error, never silently dropped or changed, except where a page says a field is accepted and dropped. This reference is written by hand from the gateway's source. From v0.10.0 the repository also carries a drift-checked OpenAPI 3.1 document of the supported inference API, [`docs/openapi/inference.openapi.json`](https://github.com/bitop-dev/open-model-gateway/blob/v0.10.0/docs/openapi/inference.openapi.json) (27 operations), checked against the running gateway and the official OpenAI and Anthropic SDKs.
+  Each endpoint accepts a documented subset of the vendor's API, and each provider supports a subset of that. Anything outside it is refused with an error, never silently dropped or changed, except where a page says a field is accepted and dropped. From v0.22.0, every field the official OpenAI and Anthropic SDKs document has a checked outcome, tested through those SDKs ([SDK compatibility](/docs/api/sdk-compatibility)). This reference is written by hand; the repository also carries an OpenAPI 3.1 document of the inference API, [`docs/openapi/inference.openapi.json`](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/openapi/inference.openapi.json) (29 operations at v0.22.0).
 </Callout>
 
 ## Endpoints
@@ -17,11 +17,13 @@ Open Model Gateway has two HTTP APIs:
 | Method and path | What it does | Providers |
 |---|---|---|
 | `GET /v1/models` | [Models this key can use](/docs/api/models) | |
-| `POST /v1/chat/completions` | [Chat Completions](/docs/api/chat-completions), streaming or not | OpenAI, Anthropic, Bedrock, OpenRouter, self-hosted |
+| `POST /v1/chat/completions` | [Chat Completions](/docs/api/chat-completions), streaming or not, with images and stored files | OpenAI, Anthropic, Bedrock, OpenRouter, self-hosted |
 | `POST /v1/responses` | [Responses](/docs/api/responses), stateless | OpenAI |
-| `POST /v1/messages` | [Anthropic Messages](/docs/api/messages), including Claude Code | Anthropic, Bedrock; from v0.9.0 also OpenAI, OpenRouter and self-hosted, translated through Chat Completions |
+| `POST /v1/messages` | [Anthropic Messages](/docs/api/messages), including Claude Code | Anthropic, Bedrock; OpenAI, OpenRouter and self-hosted, translated through Chat Completions |
+| `POST /v1/messages/count_tokens` | [Count tokens](/docs/api/count-tokens), never billed | Anthropic's count; an estimate elsewhere |
 | `POST /v1/embeddings` | [Embeddings](/docs/api/embeddings), float or base64 | OpenAI, OpenRouter, self-hosted |
 | `POST /v1/images/generations` | [Image generation](/docs/api/images), base64 only | OpenAI (`gpt-image-*`), OpenRouter |
+| `POST /v1/images/edits` | [Image edits](/docs/api/images#edits) | OpenAI (`gpt-image-*`) |
 | `POST /v1/audio/transcriptions` | [Speech to text](/docs/api/audio#transcriptions) | OpenAI, OpenRouter |
 | `POST /v1/audio/speech` | [Text to speech](/docs/api/audio#speech) | OpenAI, OpenRouter |
 | `POST /v1/rerank` | [Rerank](/docs/api/rerank) | OpenRouter, self-hosted (OpenAI-compatible, vLLM, SGLang) |
@@ -29,32 +31,36 @@ Open Model Gateway has two HTTP APIs:
 | `GET /v1/realtime` | [Realtime](/docs/api/realtime) WebSocket | OpenAI |
 | `/v1/files` | [Files](/docs/api/files): upload, list, retrieve, content, delete | Gateway-owned |
 | `/v1/batches` | [Batches](/docs/api/batches): create, list, retrieve, cancel | Any model |
-| `/v1/videos` | [Videos](/docs/api/videos): no supported provider | |
+| `/v1/videos` | [Videos](/docs/api/videos): create, list, retrieve, content, delete | OpenAI-compatible video servers, OpenRouter |
 
 Health checks (`GET /health/live`, `GET /health/ready`) need no key; see [Metrics and monitoring](/docs/self-hosting/metrics-and-monitoring).
 
 ## Conventions
 
 - **Base URL**: your gateway's address plus `/v1`, for example `https://ai.example.edu/v1`.
-- **Authentication**: `Authorization: Bearer omg_...`. `/v1/messages` also accepts `x-api-key` (one or the other, not both). Repeated or conflicting credentials are refused.
+- **Authentication**: `Authorization: Bearer omg_...`. `/v1/messages` and `/v1/messages/count_tokens` also accept `x-api-key` (one or the other, not both). Repeated or conflicting credentials are refused.
 - **Workspace**: always the key's own. Requests can't name another.
 - **Models**: the gateway's model names, such as `example/chat`, never the provider's ids. Responses return the gateway name too.
-- **Body size**: JSON bodies are limited to 2 MiB, with per-endpoint limits for uploads and some workloads.
+- **Body size**: JSON bodies are limited to 2 MiB, with larger limits for images, uploads and some workloads ([Errors and limits](/docs/api/errors-and-limits#size-limits)).
+- **Options that ask for nothing**: an option the SDKs document but the gateway doesn't run is accepted when it is `null`, and for a few options at a default that states what the gateway does anyway (such as `store: false`). It is never forwarded; any other value is refused. Each page lists them.
 - **Integers** must be written as JSON integers: `100`, not `100.0`, `1e2` or `-0`. Other forms are refused with `400`.
-- **Model names** with control characters, or longer than 2,704 bytes, answer `404 model_not_found` (from v0.7.0).
+- **Model names** with control characters, or longer than 2,704 bytes, answer `404 model_not_found`.
 - **Errors** use the OpenAI shape `{"error": {"message", "type", "code", "param"}}`, or Anthropic's on `/v1/messages`. See [Errors and limits](/docs/api/errors-and-limits).
 - **Unknown values are omitted, not zero.** If a provider didn't report a token count, the `usage` field leaves it out.
-- **Optional labels** for Logs: `X-Session-Id` and `X-Title` headers. See [Calling the API](/docs/using/calling-the-api#label-sessions-and-apps-for-logs).
+- **Optional labels** for Logs: `X-Session-Id` and `X-Title` headers, and `user` on Chat Completions, Responses, embeddings and images. See [Calling the API](/docs/using/calling-the-api#label-sessions-and-apps-for-logs).
+- **Guardrails**: your workspace's [guardrail rules](/docs/using/guardrails) may check a request's input and response, and refuse or redact it. Refusals carry an `error.guardrail` object ([Errors and limits](/docs/api/errors-and-limits#guardrail-refusals)).
+- **HTTP/1.1**: the gateway speaks HTTP/1.1 only and closes idle connections after 120 seconds ([Connections](/docs/api/errors-and-limits#connections)).
 
 ## Streaming
 
-- Chat Completions streams token by token as server-sent events, ending with `data: [DONE]` only on success. An error mid-stream closes the stream without `[DONE]`.
-- Responses and Messages stream text as it is generated (from v0.5.0); tool calls arrive whole, after the text. Messages streams start with placeholder usage, and the real counts come in `message_delta`. On native Anthropic routes, from v0.9.0, Messages also streams thinking blocks as they arrive. See [Responses](/docs/api/responses#streaming) and [Messages](/docs/api/messages#streaming).
+- Chat Completions streams token by token as server-sent events, ending with `data: [DONE]` only on success. An error mid-stream ends the stream without `[DONE]`.
+- Responses and Messages stream text as it is generated; tool calls arrive whole, after the text. Messages streams start with placeholder usage, and the real counts come in `message_delta`. On Anthropic routes, Messages also streams thinking blocks as they arrive. See [Responses](/docs/api/responses#streaming) and [Messages](/docs/api/messages#streaming).
 - Closing the connection cancels the upstream request. The provider may still charge for work it did; the gateway keeps the hold until it knows.
 - There is never a failover after a stream has started.
+- Under a guardrail rule that blocks responses, nothing streams until the response has ended and been checked; under a rule that stops responses, text arrives a little behind the model ([Guardrails](/docs/using/guardrails)).
 
 ## Not supported
 
-Request features that are refused with an error: images or audio inside Chat Completions and Responses messages (vision), structured output and JSON schemas, reasoning controls on Chat Completions and Responses, logprobs, `n` above 1, stored or background Responses, hosted and server tools (web search, file search, code execution), and referencing uploaded files in chat requests. On native Anthropic routes, from v0.9.0, Messages accepts base64 images, thinking and effort controls and prompt caching hints ([Messages](/docs/api/messages)).
+Request features that are refused with an error: structured output, reasoning controls and log probabilities on Chat Completions and Responses (Messages supports structured output and reasoning on some routes), `n` above 1, stored or background Responses, hosted and server tools (web search, file search, code execution), image and file URLs (send images inline or by `file_id`), and audio inside chat messages.
 
-Endpoints that don't exist return `404`, for example image edits and variations, fine-tuning, assistants, vector stores and moderation.
+Endpoints that don't exist return `404`, for example image variations, fine-tuning, assistants, vector stores and moderation.

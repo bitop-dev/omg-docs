@@ -9,7 +9,7 @@
     "files": [
       "home"
     ],
-    "alt": "Home for Priya Shah with Personal selected: her five workspaces, the six models she can use, her usage this month ($4.23 spent plus $1.17 on hold, 438 requests, at least 1,681,499 tokens) and her three API keys, one of them \"Near limit\" at $1.72 of $2.00."
+    "alt": "Home for Priya Shah with Personal selected: her five workspaces, the six models she can use, her usage this month ($2.46 spent plus $0.17 on hold, 247 requests, at least 983,278 tokens with 2 not reported) and her three API keys, one of them, Priya's laptop, \"Near limit\" at $1.63 of $2.00."
   },
   "workspace-switcher": {
     "files": [
@@ -39,7 +39,7 @@
     "files": [
       "key-detail"
     ],
-    "alt": "Sam Ortiz's personal key \"Sam's scripts\", Overview tab: a Safety card with \"Expiry too long\" and \"No budget\" and their fixes, the key's settings, a \"Calling the API\" card with both base URLs, $0.00 today, this week and this month, and spending over the last 30 days."
+    "alt": "Sam Ortiz's personal key \"Sam's scripts\", Overview tab: a Safety card with \"Expiry too long\" and \"No budget\" and their fixes (Set expiry, Add budget), the key's settings, a \"Calling the API\" card with both base URLs, $0.00 today, $0.01 this week with a little on hold, $0.00 this month, and spending over the last 30 days."
   },
   "workspace-models": {
     "files": [
@@ -57,25 +57,25 @@
     "files": [
       "logs-requests"
     ],
-    "alt": "Logs, Requests view for Chemistry Teaching over the last 30 days: tiles for requests, error rate, latency, time to first token and speed, then filters and a refresh button above the latest requests with model, key and app, tokens, cost, latency, finish reason and status."
+    "alt": "Chemistry Teaching's Logs, Requests view over the last 30 days: tiles for requests, error rate, latency, time to first token and speed, then filters and a refresh button above the latest requests with model, key and app, tokens, cost, latency, finish reason and status. The newest two were Refused by guardrails; others show Guardrails: Redacted or Monitored."
   },
   "request-detail": {
     "files": [
       "request-detail"
     ],
-    "alt": "A Climate Data Study request's page: cost and tokens \"Unknown\" with $0.09 on hold, its details including a Trace ID, and two attempts in order: the University GPU cluster failed with upstream_unavailable, then the Research compute (backup) fallback succeeded for $0.02."
+    "alt": "A Climate Data Study request's page (Succeeded): cost and tokens \"Unknown\" with $0.09 on hold, latency and generation time, its details including a Trace ID, and two attempts in order: the University GPU cluster failed with upstream_unavailable, then the Research compute (backup) fallback succeeded for $0.0098."
   },
   "logs-sessions": {
     "files": [
       "logs-sessions"
     ],
-    "alt": "Logs, Sessions view for 5 to 31 October (UTC): summary tiles above sessions listed by session ID, each with its last activity, the app \"Course assistant\", primary model, requests, failures, tokens and cost."
+    "alt": "Chemistry Teaching's Logs, Sessions tab for 3 to 30 November (UTC): summary tiles (1,190 requests, 0.3% error rate, latency, time to first token, speed) above sessions listed newest first, each with its last activity, session ID, the app \"Course assistant\", primary model, requests, failures, tokens and cost."
   },
   "usage-overview": {
     "files": [
       "usage-overview"
     ],
-    "alt": "Chemistry Teaching's Usage & costs overview for the last 30 days: $10.50 spent plus $2.88 on hold, requests and tokens, the workspace daily budget \"Near limit\" and the platform monthly budget, a daily spend chart, top API keys, models and members, storage, and the Accounting section."
+    "alt": "Chemistry Teaching's Usage & costs overview for the last 30 days: $10.13 spent plus $1.35 on hold, 1,412 requests and at least 4,514,557 tokens, the workspace daily budget \"Near limit\" at $1.09 of $1.15 and the platform monthly budget, a daily spend chart, top API keys, models and members, storage, and the Accounting section."
   },
   "usage-explore": {
     "files": [
@@ -87,25 +87,25 @@
     "files": [
       "files"
     ],
-    "alt": "Climate Data Study's Files page: batch inputs, batch outputs with an error file, and a 118 MB user file, each with purpose, size, created and expiry dates and status, under a storage bar at 118 MB of 1 GB."
+    "alt": "Climate Data Study's Files page: three files (a 118 MB user data file, a batch output and a batch input), each with its purpose, size, created and expiry dates and Ready status, under a storage bar at 118 MB of 1 GB, with Upload, a name search and a purpose filter."
   },
   "batch-detail": {
     "files": [
       "batch-detail"
     ],
-    "alt": "A gateway-run batch's page, Running with Cancel batch and the reason \"At its batch limit\": its details, scheduling (89 waiting, 2 running), line outcomes, and tiles for progress (109 / 200), completed and failed lines and the cost so far, at least $1.01 plus $0.46 on hold."
+    "alt": "A gateway-run batch's page in Climate Data Study, Running, with Cancel batch and the reason \"At its batch limit\": its details (example/chat, Chat Completions, input file), scheduling (83 waiting, 2 running), line outcomes, and tiles for progress (114 / 200, 57%), 114 completed, 0 failed, and cost so far, $1.11 plus $0.15 on hold."
   },
   "notifications": {
     "files": [
       "notifications"
     ],
-    "alt": "Priya Shah's Notifications: three firing \"Holds with unknown cost are over 168 hours old\" alerts for her Team and Projects, firing personal key and Chemistry Teaching daily budget alerts, and a resolved error-rate alert and an earlier resolved budget alert."
+    "alt": "Priya Shah's Notifications, nine items: pending requests to use example/transcribe and example/rerank and to join Chemistry Teaching, an access review reminder for the Q4 2026 access review, a resolved Climate Data Study error-rate alert, and firing budget and aged-hold alerts, with Show All or Unread and Mark all read."
   },
   "workspace-alerts": {
     "files": [
       "workspace-alerts"
     ],
-    "alt": "Chemistry Teaching's Alerts tab: the rules \"Budget 80%\" (firing) and \"Errors over 10%\" (on, never fired), and below them the history of the budget alert, one incident firing and one resolved."
+    "alt": "Chemistry Teaching's Alerts tab: the rules \"Budget 80%\" (Firing) and \"Errors over 10%\" (On, never fired), and below them the alert history, with two firing alerts: holds with unknown cost over 168 hours old, and the workspace daily budget reaching 80%."
   },
   "workspace-members": {
     "files": [
@@ -201,7 +201,7 @@
     "files": [
       "admin-batch-scheduling"
     ],
-    "alt": "The Gemma 4 GPU route's Batch scheduling section: 480 queued lines, 0 / 4 running, \"Outside its time window\" and server load not read yet, above the settings: 4 batch lines at once, pause when 2+ live requests run, pause if KV cache is over 90%, priority 10 and a Mon–Fri 22:00–06:00 time window."
+    "alt": "The University GPU cluster route of Gemma 4 (on-prem), Batch scheduling section: 480 queued lines in 1 batch, 0 / 4 running, \"Outside its time window\" and server load \"Not read yet\", above the settings: 4 batch lines at once, pause when 2+ live requests run, pause if KV cache is over 90%, metrics credential None, priority 10 and a Mon–Fri 22:00–06:00 America/New_York window."
   },
   "admin-limits": {
     "files": [
@@ -213,13 +213,13 @@
     "files": [
       "admin-usage"
     ],
-    "alt": "Admin Usage & costs, By workspace, last 30 days: each Team and Project with spend, the amount on hold, requests and attempts with unknown cost, then one totals-only row per personal workspace, named Personal and its owner."
+    "alt": "Admin Usage & costs, By workspace, last 30 days (UTC): one row per workspace in name order with spend, amount on hold, requests and attempts with unknown cost: Chemistry Teaching, Climate Data Study, Course Assistant Pilot, Genomics Pipeline and Library Services, then totals-only rows named Personal and the owner."
   },
   "admin-logs": {
     "files": [
       "admin-logs"
     ],
-    "alt": "Admin Logs filtered to Fast chat model from 5 October to 1 November: summary tiles and requests from Teams and Projects with a Workspace column; personal workspaces never appear."
+    "alt": "Admin Logs filtered to example/chat-fast from 3 November to 1 December (UTC): 836 requests, a 1.1% error rate and latency, time to first token and speed tiles, then requests from Teams and Projects with a Workspace column; personal workspaces never appear."
   },
   "admin-alerts": {
     "files": [
@@ -255,7 +255,7 @@
     "files": [
       "admin-audit"
     ],
-    "alt": "The Audit log as a Platform Auditor, newest first: a created API key and changed key limits, report delivery outcomes and generated reports by System, created and resumed report schedules, route configuration changes, an access request, discoverability changes and alert webhook changes."
+    "alt": "The Audit log as a Platform Auditor, newest first, sign-in events hidden: Priya Shah's changed key limits and created API key, guardrail policy changes by Priya Shah and Morgan Lee, a workspace limits change, a file upload, access review and template events, Sam Ortiz's access request, and report delivery outcomes recorded by System."
   },
   "admin-legal-holds": {
     "files": [
@@ -310,7 +310,7 @@
     "files": [
       "admin-settings-audit-export"
     ],
-    "alt": "Admin › Settings › Audit export: Delivering by HTTPS webhook to siem.example.edu, nothing waiting, the last delivery and heartbeat seconds ago, 213 events delivered, next sequence number 214, the omg.audit.v1 format, and the Send test delivery button."
+    "alt": "Admin › Settings › Audit export: Delivering by HTTPS webhook to siem.example.edu, exporting since 2 hours ago, nothing waiting and no last error, the last delivery and heartbeat 26 seconds ago, 227 events delivered, next sequence number 228, the omg.audit.v1 format, and the Send test delivery button."
   },
   "request-access": {
     "files": [
@@ -322,25 +322,25 @@
     "files": [
       "workspace-access-requests"
     ],
-    "alt": "Chemistry Teaching's Access requests tab: a Pending request from Taylor Brooks with her email, her reason (\"Reviewing course assistant usage for the spring AI audit.\") and when she sent it, and a row menu."
+    "alt": "Chemistry Teaching's Access requests tab: three Pending requests, each with the requester's name and email, what was asked, a reason, when it was sent and a row menu: Lee Chen asks to \"Use example/transcribe\", Sam Ortiz to \"Use example/rerank\" and Taylor Brooks to \"Join as member\"."
   },
   "usage-holds": {
     "files": [
       "usage-holds"
     ],
-    "alt": "Climate Data Study's Holds tab: the \"How to read holds\" note, tiles for 4 aged unknown holds, a known floor of at least $0.360448, 0 unbounded and the oldest at 20 days 7 hours, and each hold's age, floor, reason, model and request."
+    "alt": "Climate Data Study's Holds tab: the \"How to read holds\" note, tiles for 3 aged unknown holds, a known floor of at least $0.270336, 0 unbounded and the oldest at 2 days 23 hours, and each hold's age, floor, reason, model and request."
   },
   "scheduled-reports": {
     "files": [
       "scheduled-reports"
     ],
-    "alt": "Chemistry Teaching's Scheduled reports tab: an Active weekly workspace schedule delivered at 08:00 America/New_York to 2 internal users, next on Nov 9, with Edit schedule, Pause and Delete, and its recent run for Oct 26 – Nov 1 (UTC), Delivered."
+    "alt": "Chemistry Teaching's Usage & costs, Scheduled reports tab: an Active weekly workspace schedule delivered at 08:00 America/New_York to 2 internal users, next on Dec 7, 2026, with Edit schedule, Pause and Delete, and its recent run for Nov 23 – Nov 29, 2026 (UTC), Delivered to both recipients."
   },
   "scheduled-report-run": {
     "files": [
       "scheduled-report-run"
     ],
-    "alt": "A Chemistry Teaching scheduled report for Oct 26 – Nov 1 (UTC): an immutable snapshot with Download aggregate CSV, Delivered to 2 recipients, full totals (settled estimate, held floor, 404 upstream attempts, 30 unresolved, root requests \"Unavailable\"), coverage, and breakdowns by cost center and model."
+    "alt": "A Chemistry Teaching scheduled report for Nov 23 – Nov 29, 2026 (UTC): an immutable snapshot with Download aggregate CSV and Refresh report, Delivered to 2 recipients, full totals (settled estimate $2.39834, held floor $0.360448, 368 upstream attempts, 4 unresolved, root requests \"Unavailable\"), coverage, and breakdowns by cost center and model."
   },
   "key-limits-headroom": {
     "files": [
@@ -358,7 +358,7 @@
     "files": [
       "admin-api-tokens"
     ],
-    "alt": "Admin › Settings › Admin API tokens: \"Nightly catalog sync\" (Active, Read and Catalog, expires Dec 2, 2026) and \"Old reporting script\" (Revoked, Read), both owned by Morgan Lee and never used."
+    "alt": "Admin › Settings › Admin API tokens: \"Nightly catalog sync\" (Active, Read and Catalog, expires Jan 1, 2027) and \"Old reporting script\" (Revoked, Read), both owned by Morgan Lee and never used."
   },
   "admin-api-token-created": {
     "files": [
@@ -376,19 +376,19 @@
     "files": [
       "admin-holds"
     ],
-    "alt": "Admin Usage & costs, Holds tab: 81 aged unknown holds with a known floor of at least $4.988411, 0 unbounded and the oldest at 27 days 11 hours, one combined row for personal workspaces without identities, and each Team or Project hold with its workspace, request and Reconcile."
+    "alt": "Admin Usage & costs, Holds tab: 34 aged unknown holds with a known floor of at least $2.027055, 0 unbounded and the oldest at 30 days, one combined row for personal workspaces (4 holds) without identities, and each Team or Project hold with its workspace, request and Reconcile."
   },
   "admin-scheduled-reports": {
     "files": [
       "admin-scheduled-reports"
     ],
-    "alt": "Admin Usage & costs, Scheduled reports tab: an Active monthly installation schedule delivered at 08:00 America/New_York to 2 internal users, next on Dec 1, and its run for Oct 1 – Oct 31 (UTC), Delivered."
+    "alt": "Admin Usage & costs, Scheduled reports tab: an Active monthly installation schedule delivered at 08:00 America/New_York to 2 internal users, next on Jan 1, 2027, with Edit schedule, Pause and Delete, and its run for Nov 1 – Nov 30, 2026 (UTC), Delivered."
   },
   "admin-route-history": {
     "files": [
       "admin-route-history"
     ],
-    "alt": "The Research compute (backup) route of Chat model, History tab: Disabled → Enabled (revision 3) and Enabled → Disabled (revision 2) an hour ago, and the route added (revision 1), each by Morgan Lee with Change details."
+    "alt": "The Research compute (backup) route of Chat model, History tab, newest first: Disabled → Enabled (revision 3), Enabled → Disabled (revision 2) and the route added (revision 1), each by Morgan Lee with Restore this configuration and Change details."
   },
   "admin-route-review": {
     "files": [
@@ -406,12 +406,78 @@
     "files": [
       "admin-access-requests"
     ],
-    "alt": "Admin › Records › Access requests: Taylor Brooks's Pending request with her reason, the workspace shown as its ID, and when she sent it."
+    "alt": "Admin › Records › Access requests: three Pending requests for one workspace, shown as its ID: Lee Chen's and Sam Ortiz's model requests (Use example/transcribe, Use example/rerank), shown without actions, and Taylor Brooks's request to join as member, with a row menu; each with its reason and when it was sent."
   },
   "admin-team-discovery": {
     "files": [
       "admin-team-discovery"
     ],
     "alt": "Chemistry Teaching's General tab in Admin: name and cost center under Administrative settings, Discovery with Discoverable \"Yes\" and Hide from discovery, and the Danger zone with Disable workspace."
+  },
+  "workspace-guardrails": {
+    "files": [
+      "workspace-guardrails"
+    ],
+    "alt": "Chemistry Teaching's Guardrails settings: What is checked, then Rules in effect, each with who set it and its sentence: the Team default's Secrets rule (Block) and Payment and identity numbers rule, tightened by this workspace to Block, and this workspace's Student ID numbers rule (Redact). Below, This workspace's rules, with Add rule, Edit and Remove."
+  },
+  "workspace-guardrail-rule": {
+    "files": [
+      "workspace-guardrail-rule"
+    ],
+    "alt": "The Add rule dialog for a personal-data rule: Email ticked, the Redact action replacing matches in users' own text on every turn, generation requests ticked, responses not checked, and content the rule can't read refused."
+  },
+  "request-guardrail-refused": {
+    "files": [
+      "request-guardrail-refused"
+    ],
+    "alt": "Chemistry Teaching's request 01a2371a on example/chat-fast, Refused by guardrails: $0.00, 0 in · 0 out, 0 attempts, and a note that nothing was sent to the model or charged. Under Guardrail decisions: Blocked, on the input, looking for Secrets, by the Workspace-type default (revision 1), 1 finding. The matched text is not shown."
+  },
+  "admin-guardrails": {
+    "files": [
+      "admin-guardrails"
+    ],
+    "alt": "Admin Settings, Guardrails, Team default tab: the What is checked notice, then two rules with Edit and Remove: Secrets, which blocks on input, and Payment and identity numbers, a personal-data rule that monitors input and responses; Text stays inside: Off, and Add rule. Other tabs hold the Project and Personal defaults and What runs."
+  },
+  "admin-team-guardrails": {
+    "files": [
+      "admin-team-guardrails"
+    ],
+    "alt": "Chemistry Teaching's Guardrails tab in Admin: the Team default applies (Secrets, Block; Payment and identity numbers, Monitor) with Override the default, the workspace's own rules read-only (Student ID numbers, Redact; a tightening to Block), and Decisions this month: blocked payment card and secrets, monitored payment cards and redacted custom patterns."
+  },
+  "review-access": {
+    "files": [
+      "review-access"
+    ],
+    "alt": "Review access with items from the open Q4 2026 access review, due 12/16/2026: memberships of Course Assistant Pilot, Chemistry Teaching (manual and from an identity provider group) and Climate Data Study, then the key \"Pilot testing\" held by Sam Ortiz, all Not decided, with the decisions in each row's menu."
+  },
+  "admin-access-reviews": {
+    "files": [
+      "admin-access-reviews"
+    ],
+    "alt": "Admin Access reviews: the open Q4 2026 access review (45 items) and the closed Quarterly access review (2026-12-01) (44 items), both covering Admin and Auditor roles and Team and Project keys and memberships, due 12/16/2026; below, Schedules with Quarterly access review: quarterly on day 1 of Mar, Jun, Sep, Dec, next start 1 Mar 2027, last run Started a review."
+  },
+  "admin-access-review": {
+    "files": [
+      "admin-access-review"
+    ],
+    "alt": "The Q4 2026 access review's page, Open: 45 items due 12/16/2026, with 45 undecided, 0 kept, 0 removed or revoked, 0 flagged and 2 without a reviewer, Export CSV and Close review, and the first membership items, all Not decided, with Reviewer Automatic or No reviewer."
+  },
+  "admin-workspace-template": {
+    "files": [
+      "admin-workspace-template"
+    ],
+    "alt": "The \"Course team\" workspace template's page, with Create workspace and Add version in the header: Version 2 (Waiting for review, author You) and Version 1 (Published, author Another admin), each with a content summary, a content hash, when it was created and a closed row menu."
+  },
+  "workspace-model-request": {
+    "files": [
+      "workspace-model-request"
+    ],
+    "alt": "Chemistry Teaching's Models page as Lee Chen, a member who can't add models: five added models, then Reranker with Request and Transcription model showing Requested while Lee's request waits for an owner or admin."
+  },
+  "admin-route-drain": {
+    "files": [
+      "admin-route-drain"
+    ],
+    "alt": "The Research compute (backup) route of Chat model in Admin, scrolled to Routing settings and Drain: health \"Unknown lately · no traffic observed for over 10 minutes\", then \"Drained · takes no new requests\" until Dec 2, 2026, 11:00 PM EST, reason Provider maintenance, drained by Morgan Lee, with Change drain… and End drain."
   }
 }

@@ -25,3 +25,5 @@ The response is `{"id", "model", "answers", "usage": {"input_tokens", "output_to
 The hold covers input tokens at the route's input ceiling and output tokens up to its output ceiling, because providers may report output tokens for decisions.
 
 On Ollama, input tokens restored from its prompt cache are recorded as cache reads. Server-specific extras (such as `images`, `think` or `keep_alive`) are never sent upstream.
+
+Guardrail rules don't check System One requests. Administrators can also use a System One model as a guardrail detector ([Guardrails](/docs/administration/guardrails)); those checks are billed to the key whose request they check.

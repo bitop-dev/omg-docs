@@ -1,17 +1,17 @@
 ---
 title: Kubernetes
-description: A beta Helm chart for Kubernetes, an optional CloudNativePG-managed database with a durability policy, one-step installs, the migration job, outbound traffic, telemetry, failover timing, database backups and PgBouncer caveats.
+description: A beta Helm chart for Kubernetes, an optional CloudNativePG-managed database with a durability policy, one-step installs, the migration job, probes and connection bounds, pod shutdown, outbound traffic, telemetry, failover timing, database backups and PgBouncer caveats.
 ---
 
-From v0.4.0, `deploy/helm/open-model-gateway/` in the repository is a Helm chart for Kubernetes. It packages the same distroless image, explicit migration step and runtime-role boundary as the [Compose](/docs/self-hosting/container) and operations guidance elsewhere in these docs, adapted for a cluster with [CloudNativePG](https://cloudnative-pg.io/) (CNPG) and an ingress controller. The chart's version and default image tag follow the release: chart 0.10.0 defaults to `v0.10.0`. Pin `image.digest` to the release's verified digest before a real rollout.
+From v0.4.0, `deploy/helm/open-model-gateway/` in the repository is a Helm chart for Kubernetes. It packages the same distroless image, explicit migration step and runtime-role boundary as the [Compose](/docs/self-hosting/container) and operations guidance elsewhere in these docs, adapted for a cluster with [CloudNativePG](https://cloudnative-pg.io/) (CNPG) and an ingress controller. The chart's version and default image follow the release: chart 0.22.0 defaults to `ghcr.io/bitop-dev/open-model-gateway:v0.22.0`. Set `image.repository` and `image.digest` together to the release's verified digest before a real rollout; a digest takes precedence over `image.tag`. From v0.19.0 the default repository is `ghcr.io/bitop-dev/open-model-gateway`: check your values for an older `image.repository` override, which would keep pulling from `ghcr.io/ncecere/open-model-gateway`, where releases after v0.18.0 don't exist ([Container and Compose](/docs/self-hosting/container#release-images)).
 
 <Callout type="warn" title="Still beta">
-  The chart has passed `helm lint`/`helm template` across four profiles, `kubeconform` schema validation, a `kubectl apply --dry-run=server` against a live CloudNativePG operator and a `kind` smoke test. From v0.5.0 it has also run on a multi-node homelab cluster, with a CloudNativePG primary and a synchronous standby, through failovers, pooler restarts and pod kills. It has not run under sustained production load, and there is no certified capacity number yet. Treat field names as stable, but review every rendered manifest before a real rollout.
+  The chart has passed `helm lint`/`helm template` across four profiles, `kubeconform` schema validation, a `kubectl apply --dry-run=server` against a live CloudNativePG operator and a `kind` smoke test. From v0.5.0 it has also run on a multi-node homelab cluster, with a CloudNativePG primary and a synchronous standby, through failovers, pooler restarts and pod kills, and later releases rehearse its two-replica deployment on a separate test cluster before release. It has not run under sustained production load, and there is no certified capacity number yet. Treat field names as stable, but review every rendered manifest before a real rollout.
 </Callout>
 
 ## Prerequisites
 
-- Kubernetes 1.29 or newer.
+- Kubernetes 1.29 or newer. The pod's `preStop` hook uses the `sleep` action, which Kubernetes turns on by default from 1.30; on 1.29 enable the `PodLifecycleSleepAction` feature gate.
 - An ingress controller, if you enable the chart's `ingress`. Set `gateway.trustedProxies` to the controller's addresses ([below](#gateway-values)).
 - CloudNativePG 1.22+ installed cluster-wide, if you use the chart's optional managed `Cluster`/`Pooler`, or an external PostgreSQL 17 otherwise.
 - A StorageClass for CNPG's volumes, if you use the managed database.
@@ -28,7 +28,7 @@ Other secrets, such as an SMTP password, an alert webhook signing secret, the au
 - **External** (default): point the chart's database secrets at your own PostgreSQL 17: a managed HA cluster, Patroni, or a CNPG `Cluster` you manage outside the chart.
 - **Chart-managed CloudNativePG**: the chart renders a CNPG `Cluster` (anti-affinity across nodes) and `Pooler` (PgBouncer, transaction mode) for you, using roles backed by Secrets you pre-create. The chart never writes a password into rendered YAML. By default the cluster has two instances with the legacy `minSyncReplicas: 1` and `maxSyncReplicas: 1`, which can fall back to asynchronous replication and lose acknowledged writes in a failover. For production, use the [durability policy](#production-durability-policy) below.
 
-For failover, replication and sizing, see the repository's [HA PostgreSQL guide](https://github.com/bitop-dev/open-model-gateway/blob/v0.10.0/docs/postgresql-ha.md) and [Database and migrations](/docs/self-hosting/database-and-migrations#highly-available-postgresql).
+For failover, replication and sizing, see the repository's [HA PostgreSQL guide](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/postgresql-ha.md) and [Database and migrations](/docs/self-hosting/database-and-migrations#highly-available-postgresql).
 
 ### Production durability policy
 
@@ -78,7 +78,7 @@ Before v0.5.0 a chart-managed database needed two steps. That is no longer neces
 
 From v0.9.0, a **new** chart-managed cluster restricts database access when it is first created: the runtime role and `PUBLIC` lose `CONNECT` on `postgres` and `template1`, and `TEMPORARY` on the gateway's database. CloudNativePG's own replication, monitoring and pooler roles keep their access. The application database's `CONNECT` stays; table privileges still come only from `grants apply`.
 
-This runs once, at the cluster's first initialization. It doesn't change an existing cluster, a restored one or an external database, and a chart upgrade never reruns it. On a cluster created before v0.9.0, a strict `grants verify` can fail on `maintenance database access`. Don't recreate the cluster or its volumes to fix it: follow the repository's reviewed [manual remediation](https://github.com/bitop-dev/open-model-gateway/blob/v0.10.0/docs/postgresql-ha.md#existing-cnpg-cluster-acl-remediation-315), run as a PostgreSQL superuser with every gateway stopped.
+This runs once, at the cluster's first initialization. It doesn't change an existing cluster, a restored one or an external database, and a chart upgrade never reruns it. On a cluster created before v0.9.0, a strict `grants verify` can fail on `maintenance database access`. Don't recreate the cluster or its volumes to fix it: follow the repository's reviewed [manual remediation](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/postgresql-ha.md#existing-cnpg-cluster-acl-remediation-315), run as a PostgreSQL superuser with every gateway stopped.
 
 ## Migration Job and runtime grants
 
@@ -91,6 +91,8 @@ The Job uses the **migrator** Secret only, never mounted into the gateway Deploy
 3. `open-model-gateway grants apply`: applies the reviewed `deploy/staging/runtime-grants.sql`, which is embedded in the binary. From v0.9.0 it also revokes `TEMPORARY` on the gateway's database from `PUBLIC` and the runtime role.
 
 From v0.5.0 there is no second image to pin and no copy of the SQL to keep in sync. The Job doesn't run `grants verify`: run it yourself after an upgrade.
+
+**On an upgrade, scale the gateway to 0 first.** The hook runs while the old pods are still serving unless you scaled them down, and mixed-schema replicas aren't supported: once a migration commits, the old pods stop being ready. Suspend any autoscaler too, and restore both afterwards (`helm upgrade` can leave a manually scaled Deployment at 0). If the Job fails after a migration has committed, fix the cause and run the upgrade again with the new release; don't `helm rollback`, since the old release can't serve the new schema.
 
 ## Gateway values
 
@@ -110,14 +112,45 @@ New values since v0.4.0. Each one sets the environment variable in brackets; emp
 | `cnpg.cluster.smartShutdownTimeout` | | Default 15 seconds ([below](#failover-timing)). |
 | `cnpg.cluster.synchronous` | | New in v0.9.3. Opt-in durability policy ([above](#production-durability-policy)). |
 | `cnpg.cluster.backup.method` | | New in v0.8.0. `barmanObjectStore` (default) or `plugin` ([Backups](#backups)). |
+| `secrets.oidc.ca` | `GATEWAY_OIDC_CA_FILE` | New in v0.20.0. Mounts an identity provider's private CA bundle from a Secret or ConfigMap key (`enabled`, `secretName` or `configMapName`, `key`). Read at startup: roll the pods after changing it ([Identity](/docs/self-hosting/identity#an-identity-provider-on-a-private-ca)). |
+| `gateway.terminationGracePeriodSeconds` | | 180 from v0.20.0 (was 150). See [Pod shutdown](#pod-shutdown-and-rolling-restarts). A value you set is kept: check it against the sum there. |
+| `gateway.probes.liveness` | | From v0.22.0 asks `/health/live` on the `metrics` port ([below](#probes-and-connection-bounds)). |
+| `cnpg.pooler.image` | | New in v0.20.0. PgBouncer 1.25.2, pinned by digest (CloudNativePG 1.30.1's own default). The chart refuses a value without a digest. |
+| `cnpg.pooler.parameters.max_client_conn` | | 500 from v0.20.0 (was 200), because every replica opens its whole pool at startup ([Scaling](/docs/self-hosting/scaling#database-connections)). |
+
+The chart's `gateway.env` also sets, from v0.22.0, the four [connection bounds](/docs/self-hosting/configuration#connection-bounds) at their defaults: `GATEWAY_HEADER_READ_TIMEOUT_SECONDS` 30, `GATEWAY_IDLE_TIMEOUT_SECONDS` 120, `GATEWAY_WRITE_STALL_TIMEOUT_SECONDS` 60 and `GATEWAY_MAX_CONNECTIONS` 512, beside `GATEWAY_METRICS_ADDR` `0.0.0.0:9464` and a pool of 32. From v0.20.0 `cnpg.pooler.resources` also sizes the operator's init container in Pooler pods. The PostgreSQL image has been pinned by digest since v0.19.0. In v0.20.0 the Pooler pods are replaced once on upgrade.
 
 Set `GATEWAY_EGRESS_PRIVATE_ALLOW`, the alert webhook allowlists, the telemetry settings and the audit export variables with `gateway.env`. The chart's ConfigMap reaches only the gateway container, never the migration Job.
 
 ### Removed values
 
+- `GATEWAY_ADMISSION_MODE=global` (v0.20.0): only `scoped`, which the chart sets, is accepted.
 - `migrations.grants.image` (v0.5.0): the Job applies the grants with the gateway image.
 - `cnpg.cluster.backup.destinationPath` (v0.5.0): it was never rendered. Put `destinationPath` inside `cnpg.cluster.backup.barmanObjectStore`.
 - `loadtest.loadgen.requests` and `concurrency` (v0.5.0): replaced by `rate`, `duration`, `warmup`, `keys` and `extraArgs`.
+
+## Probes and connection bounds
+
+From v0.22.0 the gateway bounds its own connections ([Configuration](/docs/self-hosting/configuration#connection-bounds)), and the chart sets the four settings. The pod doesn't depend on an ingress for these bounds.
+
+- **Readiness and startup** ask `/health/ready` on the gateway port. A pod at its connection cap answers new connections there with `503`, so it fails readiness and leaves rotation.
+- **Liveness** asks `/health/live` on the metrics port (9464), whose own cap of 32 public traffic never reaches. A full pod keeps passing liveness and isn't restarted, so its in-flight requests finish. **A pod that stays full isn't restarted for you:** alert on `gateway_http_connections_refused_total` with the pod not ready, and restart it by hand once you've looked ([Metrics and monitoring](/docs/self-hosting/metrics-and-monitoring#probes-and-the-connection-cap)).
+- **The chart refuses to render** while liveness asks the metrics port, unless `GATEWAY_METRICS_ADDR` listens on every address at port 9464 (`0.0.0.0:9464`, the default, or `[::]:9464`). To run without a metrics listener, point `gateway.probes.liveness` back at `port: http`; a full pod is then restarted.
+- **Keep the metrics port to probes and scrapers.** It has no authentication, and anything that can reach it can hold its 32 connections and fail liveness. With the defaults only the kubelet reaches it: the NetworkPolicy admits no pod to 9464 and the Ingress routes only the gateway port. It becomes reachable from other pods if you turn the NetworkPolicy off, your network plugin doesn't enforce it, or you open `networkPolicy.ingress.metrics` (set `fromNamespace` to your scraper's namespace and name its labels in `fromPodLabels`; with no labels, every pod in that namespace is admitted).
+- **The ingress's idle timeout must be shorter than the gateway's 120 seconds,** so the ingress closes a pooled backend connection first. Traefik's default `idleConnTimeout` is 90 seconds. Lower the ingress's before you lower `GATEWAY_IDLE_TIMEOUT_SECONDS`.
+- **Size the cap** above what the ingress opens to one pod: its idle pool plus the requests in flight. It must stay greater than `GATEWAY_MAX_CONCURRENT_REQUESTS`, or the pod doesn't start.
+- The ingress still owns client-side timeouts, its own connection limits and rate limits.
+
+## Pod shutdown and rolling restarts
+
+A stopping gateway pod:
+
+1. **Sleeps in `preStop`** (`gateway.drainSeconds`, 10 seconds) while Kubernetes removes it from the Service endpoints. It keeps serving connections clients opened earlier.
+2. **Drains** for `GATEWAY_SHUTDOWN_DRAIN_SECONDS` (5 seconds, new in v0.20.0) after SIGTERM, marking every HTTP/1.1 response `Connection: close` so clients stop reusing their connections.
+3. **Shuts down gracefully.** Idle connections close, and in-flight requests and streams finish (inference within `GATEWAY_REQUEST_TIMEOUT_SECONDS`, 120 seconds, plus 3 seconds to settle a request accepted at the end of the window). Realtime sessions end when the process exits.
+4. **Stops** its exporters (3 seconds) and releases its background job leases (up to about 22 seconds against a database that doesn't answer).
+
+That's 10 + 5 + 120 + 3 + 3 + 22 = 163 seconds in the worst case, within the default `terminationGracePeriodSeconds` of 180. A pod that finishes sooner exits sooner. Raise the grace period by as much as you raise any of those, or for long uploads, batch creations reading their input, or realtime sessions, which can otherwise be cut off at the limit. Before the drain window, about 1 in 14,000 requests on idle keep-alive connections was lost during a rolling restart; with it, none of 64,940 were in the project's rehearsal. A client that keeps an idle connection for the whole window and reuses it just as it closes can still lose that request.
 
 ## Outbound traffic
 
@@ -244,6 +277,11 @@ cnpg:
 - **Readiness stays unready after an upgrade that shipped a migration:** check the migration job's logs. It may still be running, or migrations were never turned on for this upgrade.
 - **Admission or settlement errors referencing prepared statements:** the pooler's prepared-statement support isn't configured; see [PgBouncer caveats](#pgbouncer-caveats).
 - **A pod won't start over a `_FILE` secret:** a variable and its `_FILE` companion are both set; only one of each pair may be present.
+- **New pods stop at startup naming `GATEWAY_DATABASE_MAX_CONNECTIONS`:** from v0.20.0 each pod opens its whole pool before it's ready, and the database or Pooler has no room. Lower the pool or raise `max_connections` or `max_client_conn` ([Scaling](/docs/self-hosting/scaling#database-connections)). The old pods keep serving.
+- **Pods stop at startup naming `GATEWAY_MAX_CONNECTIONS` and `GATEWAY_MAX_CONCURRENT_REQUESTS`:** from v0.22.0 the connection cap must be greater than the concurrency limit. Raise the cap.
+- **Pods stop at startup naming `GATEWAY_ADMISSION_MODE`:** the `global` mode was removed in v0.20.0. Remove the setting.
+- **`helm upgrade` refuses to render, naming the liveness probe:** `GATEWAY_METRICS_ADDR` isn't `0.0.0.0:9464` or `[::]:9464`. Restore it, or point `gateway.probes.liveness` at `port: http` ([above](#probes-and-connection-bounds)).
+- **Pods pull an old image or fail to pull after upgrading past v0.18.0:** an `image.repository` override still names `ghcr.io/ncecere/open-model-gateway`. Change it to `ghcr.io/bitop-dev/open-model-gateway`.
 - **The gateway refuses a destination** (`gateway_egress_denied_total`, a log naming `GATEWAY_EGRESS_PRIVATE_ALLOW`): the address is private or reserved. List its network if it's meant to be reached.
 - **Requests to a provider time out with `httpsCidrs` set:** 443 reaches only those networks. Add the provider's range or an egress proxy.
 - **Email never arrives, with `connection` errors:** SMTP isn't open in the NetworkPolicy. Add an `extraEgress` rule for the relay's port.

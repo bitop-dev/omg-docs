@@ -1,6 +1,6 @@
 ---
 title: Pricing
-description: Price lines and meters, prompt-size tiers, image variants, token ceilings, batch prices and importing OpenRouter prices.
+description: Price lines and meters, prompt-size tiers, image variants, image edits, video, token ceilings, batch prices, importing OpenRouter prices and resolving unknown costs.
 ---
 
 Every route has its own prices. The gateway uses them to hold the most a request could cost before sending it, to enforce budgets, and to estimate what it cost afterwards. Prices are your estimates of what the provider charges, not invoices.
@@ -22,6 +22,7 @@ A price is a set of **lines**, each a rate for one **meter**, written the way pr
 | Input tokens, output tokens | per million tokens |
 | Cache read tokens; cache write tokens (default, 5-minute, 1-hour) | per million tokens |
 | Audio input tokens, cached audio tokens, audio output tokens | per million tokens (realtime only) |
+| Image input tokens | per million tokens (image edits only; optional) |
 | Output images | per image, optionally per size variant |
 | Input characters | per million characters |
 | Audio input, audio output | per second, minute or hour |
@@ -40,7 +41,7 @@ In the price editor, each meter is one of:
 
 ### Every meter must be stated
 
-From v0.3.2, a price must state every meter the route's type can use, as priced, free, not applicable or unknown. The dashboard always does. Through the management API, an unknown meter is the line `{"meter": "…", "unknown": true}`, and a price that leaves a meter out is refused with `400` and the reason `price_meters_incomplete`; `missing_meters` lists the meters to add. Nothing is stored.
+A price must state every meter the route's type can use, as priced, free, not applicable or unknown. The dashboard always does. Through the management API, an unknown meter is the line `{"meter": "…", "unknown": true}`, and a price that leaves a meter out is refused with `400` and the reason `price_meters_incomplete`; `missing_meters` lists the meters to add. Nothing is stored.
 
 | Route type | Meters to state |
 |---|---|
@@ -70,6 +71,18 @@ A line can apply only when the prompt is larger than a threshold: **Applies when
 
 Output-image lines can be per **variant**, the size the provider reports, such as `1024x1024` or `1K`. **Add resolution tier** adds one. A line without a variant is the default for other sizes.
 
+### Image edits
+
+An image edit (`/v1/images/edits`, on OpenAI `gpt-image-*` routes) charges the input images' tokens at their own rate. A route serves edits only when its latest price has an **Image input tokens** line; until then edits are refused with `400 image_edit_not_priced` before anything is held, and the model shows a note. The rest of an edit's input is charged at the input token rate. Image generation ignores the line, so prices published without it keep working for generation.
+
+An edit's hold charges the image input rate on the whole input token ceiling: it doesn't grow with the images, so set that ceiling high enough for the images you expect.
+
+### Video
+
+A video reports seconds, not tokens. A video route's price needs a **video output** rate for every size the route may produce, and its token lines marked **Not applicable**: a price that charges tokens refuses video requests with `400 video_price_charges_tokens`, and a route without a usable video-seconds rate isn't chosen (`400 video_price_missing` when no route has one). A video is charged at the length the server reports, at the size it was made in.
+
+An OpenRouter video is charged at the cost OpenRouter reports for it, because OpenRouter reports no duration. The video output rate still sets its hold. A missing or unreadable cost keeps the hold as unknown.
+
 ## Token ceilings
 
 Every price also has two **ceilings**:
@@ -86,7 +99,7 @@ Before sending a request, the gateway holds the input ceiling's worth of input p
 
 ### Prompt caching on Anthropic routes
 
-From v0.9.0, a Messages request with `cache_control` hints on an Anthropic route (as Claude Code sends) needs a price that explicitly prices **cache read tokens** and the cache write for each time-to-live it asks for: **5-minute** cache writes for the default or `5m`, **1-hour** cache writes for `1h`, both when it mixes them. Otherwise it's refused with `400` before anything is held or sent, even without a budget. Anthropic's usual write rates are 1.25× (5 minutes) and 2× (1 hour) the base input rate; publish the rates for your model. On other providers the hints are accepted and dropped. See [Messages](/docs/api/messages#prompt-caching).
+A Messages request with `cache_control` hints on an Anthropic route, on its blocks or at the top level (as Claude Code sends) needs a price that explicitly prices **cache read tokens** and the cache write for each time-to-live it asks for: **5-minute** cache writes for the default or `5m`, **1-hour** cache writes for `1h`, both when it mixes them. Otherwise it's refused with `400` before anything is held or sent, even without a budget. Anthropic's usual write rates are 1.25× (5 minutes) and 2× (1 hour) the base input rate; publish the rates for your model. OpenAI-style and local routes accept the hints and drop them; Amazon Bedrock refuses them with `400 cache_control`. See [Messages](/docs/api/messages#prompt-caching).
 
 ## Batch prices
 
@@ -105,8 +118,12 @@ On an OpenRouter route, **Import current OpenRouter price** fills the form with 
 
 ## Cost evidence and reconciliation
 
-Some providers report their own cost (OpenRouter's `usage.cost`). The gateway records it as evidence beside its estimate, never as the charge.
+Some providers report their own cost (OpenRouter's `usage.cost`). The gateway records it as evidence beside its estimate, not as the charge. The one exception is an OpenRouter video ([above](#video)).
 
-When a request's usage is unknown (the provider didn't report it, or the connection dropped), its hold stays in place and counts against budgets. A Platform Admin who has the actual usage from the provider can resolve it with an evidence reference: from **Reconcile** on the **Holds** tab of Usage & costs ([Holds](/docs/administration/usage-logs-and-cost-centers#holds)), or through the management API's reconciliation endpoint. Resolving keeps every earlier observation; it never deletes history. From v0.10.0, incoherent token counts, or output tokens on an embeddings or rerank hold, are refused with `400`. See [Management API](/docs/api/management-api).
+When a request's usage is unknown (the provider didn't report it, or the connection dropped), its hold stays in place and counts against budgets. A Platform Admin who has the actual usage from the provider can resolve it with an evidence reference: from **Reconcile** on the **Holds** tab of Usage & costs ([Holds](/docs/administration/usage-logs-and-cost-centers#holds)), or through the management API's reconciliation endpoint. Resolving keeps every earlier observation; it never deletes history. Incoherent token counts, or output tokens on an embeddings or rerank hold, are refused with `400`. See [Management API](/docs/api/management-api).
+
+- **A realtime session** left unknown is resolved from its request's page: **Resolve with evidence** on each unknown response, with its token counts, valued at the session's pinned price.
+- **A request that failed before anything was sent to the provider** (a credential that couldn't be resolved, for example) settles at zero on its own: it never needs resolving.
+- **Many unknowns at once**, in two specific cases, are resolved with explicit Platform Admin actions in the management API, each previewed first and applied with a reason: unknown reservations whose pinned price is entirely free, and the unused budget holds of finished gateway-run batches. Neither changes usage or invents it. The operator steps are in the gateway's [operations guide](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/operations.md#explicit-resolution-of-free-price-unknown-reservations).
 
 To compare whole periods with a provider's own cost report, see [Provider reconciliation](/docs/administration/usage-logs-and-cost-centers#provider-reconciliation).

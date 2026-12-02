@@ -1,6 +1,6 @@
 ---
 title: Scaling
-description: How replicas, per-replica caches, history partitions and the per-workspace/key admission ceiling work, the dashboard at scale, what was measured on a cluster, and the known limits.
+description: How replicas, per-replica caches, history partitions, load shedding and the per-workspace/key admission ceiling work, how to size database connections, what was measured on a cluster, and the known limits.
 ---
 
 Before v0.4.0, every request locked one installation-wide row, so admission and settlement were serialized across the whole installation regardless of how many replicas or database connections you ran. From v0.4.0, admission and settlement lock a workspace's and a key's own rows instead, so requests from different workspaces run in parallel and more replicas add real capacity.
@@ -13,7 +13,11 @@ Before v0.4.0, every request locked one installation-wide row, so admission and 
 
 Admission and settlement take a fixed, deadlock-free sequence of locks: a workspace type, a workspace, a user and a key lineage, then that workspace's and key's own budget and rate-counter rows. A revocation or a tightened limit still takes its scope lock exclusively, so it's live immediately for new work; already-admitted requests may finish. A hand-written session that changes several scopes out of canonical order could, in principle, be aborted as a deadlock victim — the gateway retries that automatically, at most twice, never repeating upstream work.
 
-`GATEWAY_ADMISSION_MODE=global` restores the pre-v0.4.0 protocol (the installation row lock) for one release, as an operational rollback if you need it. It needs no schema change either way. A future release may remove it — don't build permanent automation around it.
+The pre-v0.4.0 protocol, `GATEWAY_ADMISSION_MODE=global`, was removed in v0.20.0: a replica with that setting doesn't start.
+
+**Stalled admissions are shed.** From v0.20.0, an admission that waits more than 1.5 seconds behind its workspace's or key's rows (including its wait in the replica's admission queue) ends before anything is written or sent, with `503 scope_busy` and `Retry-After: 2`. Gateway-run batch lines retry it; it never spends the key's per-minute rate. Before, such requests queued, holding a connection and pushing the settlements behind them past their deadline. A newly started replica connecting directly to PostgreSQL can shed part of its first burst on one workspace; behind PgBouncer with warm connections this wasn't seen.
+
+**The admission queue is shared fairly.** From v0.21.0, a replica's admission slots go to the waiting workspace holding the fewest, so one workspace's burst no longer makes the others wait for all of it. A busy workspace may wait longer, and be shed, where before it was served first.
 
 ## Per-replica caches and live revocation
 
@@ -40,9 +44,19 @@ Because a workspace's (and a key lineage's) own admissions still serialize on it
 - **Alert**: the **Admission ceiling** alert rule (installation only) fires when a workspace or key lineage's admission rate or lock-wait time crosses a threshold you choose, over a 5–10 minute window. It names the Team or Project for Platform Admins only (Auditors see the incident without the name), and a personal workspace only as "a personal workspace" — never a key. See [Alerts](/docs/administration/alerts#admission-ceiling).
 - **What to do:** move an independent workload (a service account, batch-like traffic) to its own workspace or project. If one key is the hot one, issue separate keys for separate workloads — they share the workspace's own rows, so the workspace's ceiling still applies across them.
 
-## Connection sizing
+## Database connections
 
-Each replica opens up to `GATEWAY_DATABASE_MAX_CONNECTIONS` connections (default 10). From v0.4.0, each replica admits on up to half its pool and settles on up to three tenths of it (previously a quarter each, since the installation lock serialized them regardless of pool size). Size PostgreSQL's `max_connections`, and any connection pooler in front of it, for every replica's pool plus the migrator and backup sessions — and one extra session per replica if `GATEWAY_LISTEN_DATABASE_URL` points through a session-mode pooler rather than directly at PostgreSQL. See [Configuration](/docs/self-hosting/configuration#scaling) for the full list of new environment variables, and [Kubernetes](/docs/self-hosting/kubernetes#pgbouncer-caveats) for PgBouncer-specific caveats, including why `LISTEN` needs a direct connection.
+Each replica's pool has `GATEWAY_DATABASE_MAX_CONNECTIONS` connections (default 10, chart 32). Admissions use at most half of them and settlements three tenths; the rest is for authentication and routing. Each replica also keeps one `LISTEN` session, directly on PostgreSQL, while caching is on.
+
+**From v0.20.0, `serve` opens its whole pool before it's ready** and keeps it open, so a replica that joins under load never opens connections while its first requests wait. A replica the database or pooler can't give every connection to stops at startup with a message naming `GATEWAY_DATABASE_MAX_CONNECTIONS`, and the old replicas keep serving.
+
+Size for `(replicas + surge) × GATEWAY_DATABASE_MAX_CONNECTIONS`, plus one `LISTEN` session per replica, plus the migrator, backups, command-line tools and PostgreSQL's reserved sessions. Old pods keep their connections while they drain, so with long-running requests count those too. That total must fit PostgreSQL's `max_connections`, or each PgBouncer instance's `max_client_conn`.
+
+- **The chart's defaults without the Pooler don't fit PostgreSQL's default of 100:** 3 replicas × 32 plus 3 `LISTEN` sessions is 99, against 97 left after the reserved sessions, so the third pod can't start. Lower the pool (for example to 20) or raise `max_connections`.
+- **With the chart's Pooler**, `max_client_conn` is 500 from v0.20.0: enough for the autoscaler's 10 replicas plus a surge pod (352).
+- **Job polling** holds a connection per refresh in flight, up to `GATEWAY_JOB_POLL_CONCURRENCY` (4).
+
+See [Configuration](/docs/self-hosting/configuration#scaling), and [Kubernetes](/docs/self-hosting/kubernetes#pgbouncer-caveats) for PgBouncer caveats, including why `LISTEN` needs a direct connection.
 
 ## The dashboard at scale
 
@@ -75,12 +89,12 @@ From v0.5.0 the project tests on its homelab Kubernetes cluster: CloudNativePG 1
 
 ## Known limits
 
-- **No certified capacity number.** About half the steady-load runs still hit stalls of 17–40 seconds, sometimes without recovering ([gateway #132](https://github.com/bitop-dev/open-model-gateway/issues/132)). Clean runs held 100–150 requests a second with p99 under 650 ms.
+- **No certified capacity number.** In the v0.5.0 measurements, about half the steady-load runs hit stalls of 17–40 seconds, sometimes without recovering ([gateway #132](https://github.com/bitop-dev/open-model-gateway/issues/132)); clean runs held 100–150 requests a second with p99 under 650 ms. Later releases shed stalled admissions and open the pool up front, but capacity hasn't been measured again for certification.
 - **A second write outage after a two-instance failover** was investigated in [gateway #149](https://github.com/bitop-dev/open-model-gateway/issues/149), now closed. The legacy two-instance replication setting can drop its synchronous quorum to zero; a primary failover lost 16 acknowledged requests' accounting rows. Run three database instances with the explicit [durability policy](/docs/self-hosting/kubernetes#production-durability-policy) added in v0.9.3, rather than increasing the instance count alone: in the project's drill it lost nothing, at the cost of a write outage of about 34 seconds.
 - **The chart's default database sizing is too small for load.** Size it for yours.
 - One workspace or one key still tops out at a few hundred admissions a second, by design ([above](#per-workspace-and-key-ceiling)).
 
-The repository's [HA PostgreSQL guide](https://github.com/bitop-dev/open-model-gateway/blob/v0.10.0/docs/postgresql-ha.md) has the details and what hasn't been measured yet.
+The repository's [HA PostgreSQL guide](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/postgresql-ha.md) has the details and what hasn't been measured yet.
 
 ## An optional reporting replica
 

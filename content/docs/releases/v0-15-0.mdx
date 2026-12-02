@@ -1,0 +1,78 @@
+---
+title: v0.15.0
+description: Access reviews cover the keys of Teams and Projects, which owners and admins keep or revoke, without showing Platform Admins a key's name or holder.
+---
+
+Released 2026-11-10. Migration `0080`.
+
+Access reviews can now cover the keys of Teams and Projects, as well as memberships and platform roles. Each workspace's owners and admins keep or revoke each key. This completes access reviews.
+
+## Keys in access reviews
+
+When you start a review in **Admin › Access reviews**, choose **Team and Project keys**, alone or with memberships and roles. The workspace filter narrows keys as it narrows memberships.
+
+- **What's reviewed:** one item per live key of an enabled Team or Project, including service-account keys and disabled keys (which can be enabled again). Revoked and expired keys aren't, and personal workspaces' keys never are. Rotating a key doesn't end its review.
+- **Who reviews:** the workspace's owners and admins, never the key's own holder. Platform Admins aren't key reviewers unless they own or administer the workspace, and key items can't be assigned to anyone else.
+- **The decisions:** **Keep** or **Remove**. Remove revokes the key at once, including its replacement if it was rotated after the review started, with a `key.revoked` audit event per key. There's no flag for keys.
+- **What each person sees.** Reviewers see a key as the workspace's key list shows it: its name, service account, and holder while the holder belongs to the workspace, plus expiry and last use. The confirmation names the holder and the start of the key id, since key names aren't unique. **Platform Admins and Auditors** see key items as Key safety shows keys: the id, workspace, holder kind, expiry and last use, never the key's name, holder or service account, in the list or the CSV.
+
+<Callout type="warn" title="Removing a key is permanent">
+New requests with the key are refused at once, and a revoked key never returns.
+</Callout>
+
+See [Access reviews](/docs/administration/access-reviews) and [Review access](/docs/using/review-access).
+
+## Before you upgrade
+
+- **Access review items** gain key fields (`api_key_id`, `key_name`, `holder_kind`, `service_account_id`, `service_account_name`, `expires_at`, `last_used_at`), and `user_id`, `role` and `source` can be `null` for key items. Regenerate generated management clients.
+- **The review CSV** gains four columns at the end: `api_key_id`, `holder_kind`, `expires_at` and `last_used_at`. Scripts that check the column count need updating.
+- Items now list memberships, then keys, then platform roles.
+
+## Upgrade guide
+
+One migration, `0080`, and a runtime grant change. It scans the access review tables while it adds checks, and briefly locks `api_keys` and `service_accounts` for its new foreign keys, so don't migrate while anything else is writing to the database.
+
+<Steps>
+<Step>
+
+### Back up
+
+Back up with `scripts/backup.py` and run `verify`.
+
+</Step>
+<Step>
+
+### Stop every replica
+
+v0.15.0 doesn't start on a v0.14.1 schema, and v0.14.1 stops being ready once `0080` has committed. With Helm, scale the Deployment to 0 and suspend any autoscaler.
+
+</Step>
+<Step>
+
+### Migrate and grant
+
+With Helm, `helm upgrade --set migrations.run=true`. Without it, as the migrator, run `open-model-gateway migrate`, then `open-model-gateway grants apply`. If the migration fails after it has committed, fix the cause and run them again with v0.15.0; don't `helm rollback`.
+
+</Step>
+<Step>
+
+### Start and check
+
+Start v0.15.0 by digest, restore the replica count and autoscaler, and wait for `/health/ready` to report `schema: ok`. Run `open-model-gateway grants verify`, then check sign-in and one inference request.
+
+</Step>
+</Steps>
+
+There are no down migrations: going back means restoring the backup into a new database. Coming from an earlier release, first follow the [v0.14.0 upgrade guide](/docs/releases/v0-14-0#upgrade-guide) (with the v0.14.1 image) and the guides it links.
+
+## Known limitations
+
+- **A key held by a workspace's only owner or admin has nobody who may decide it,** since nobody reviews their own key and key items can't be assigned. It isn't marked **No reviewer**, because that would reveal the holder to platform readers; it stays undecided until the review is closed.
+- Service accounts themselves aren't reviewed; their keys are.
+- A key shows no recorded use once its request history has been archived.
+- Reviews are still started by hand, with no recurring schedule.
+- The other [v0.14.0 limitations](/docs/releases/v0-14-0#known-limitations) of access reviews still apply.
+
+## Upgrading
+
+The image is `ghcr.io/ncecere/open-model-gateway:v0.15.0@sha256:67402bdc78c18879e09972d5eb7f0e2f74c2b8a521a6c8f15d99cd38675ad368`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.15.0) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.

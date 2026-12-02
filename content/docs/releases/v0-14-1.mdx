@@ -1,0 +1,27 @@
+---
+title: v0.14.1
+description: The first published 0.14 release, v0.14.0's access reviews on a runtime base image with a patched zlib.
+---
+
+Released 2026-11-08. Migrations `0076` to `0079` (from v0.13.0).
+
+The first published 0.14 release. The [v0.14.0](/docs/releases/v0-14-0) tag was never published: the release workflow's image scan found two HIGH vulnerabilities in zlib in the runtime base image, CVE-2026-85091 (a heap buffer overflow) and CVE-2026-76844, and stopped before publishing. v0.14.1 is the same code with the runtime base image moved to a patched distroless digest.
+
+## What's in it
+
+Everything in the [v0.14.0 notes](/docs/releases/v0-14-0): access review campaigns, migrations `0076` to `0079` and the runtime grant changes. The binary and dashboard are built from the same source as the `v0.14.0` tag. The only other change in the base image is a newer time zone database.
+
+## Upgrade guide
+
+- **From v0.13.0:** follow the [v0.14.0 upgrade guide](/docs/releases/v0-14-0#upgrade-guide) with the v0.14.1 image: back up, stop every replica, migrate, apply the grants, start.
+- **From a v0.14.0 you built yourself:** replace the image. The schema and grants are the same, so there's nothing to migrate.
+
+Coming from an earlier release, first follow the [v0.13.0 upgrade guide](/docs/releases/v0-13-0#upgrade-guide) and the guides it links.
+
+## Known limitations
+
+As in [v0.14.0](/docs/releases/v0-14-0#known-limitations).
+
+## Upgrading
+
+The image is `ghcr.io/ncecere/open-model-gateway:v0.14.1@sha256:8355f7f4a8960944ec9e0d744b2ad4c510c5e4138e385c0e2080999033288e8d`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.14.1) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.

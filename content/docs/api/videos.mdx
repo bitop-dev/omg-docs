@@ -1,16 +1,71 @@
 ---
 title: Videos
-description: /v1/videos exists but has no supported provider since OpenAI shut down its Videos API on 2026-09-24.
+description: /v1/videos generates videos on servers of the OpenAI video contract and on OpenRouter, stores the finished video in the gateway, and serves it from there.
 ---
 
-<Callout type="warn" title="No supported provider">
-  OpenAI shut down its Sora 2 models and Videos API on 2026-09-24. The gateway's video support targeted that API, so `POST /v1/videos` now validates the request and returns `400 unsupported_capability` before anything is charged or sent. A video adapter for OpenRouter is planned.
-</Callout>
+From v0.20.0, `/v1/videos` generates videos on any server of the OpenAI video contract behind an approved OpenAI-compatible connection, and from v0.21.0 also on OpenRouter. OpenAI's own Videos API shut down on 2026-09-24; jobs created there before then can still be read from the gateway's records. The official OpenAI SDKs' `videos` calls work unchanged ([SDK compatibility](/docs/api/sdk-compatibility)).
 
-What remains:
+A video is a job: you create it, check it until it is `completed`, then download it. The gateway stores each finished video in its own [file store](/docs/self-hosting/file-storage) and serves it from there.
 
-- `GET /v1/videos` and `GET /v1/videos/{id}` read jobs created before the shutdown from the gateway's own records. In a Team or Project they follow the workspace's [visibility setting](/docs/api/files#visibility): with per-user visibility (the default), a regular member's keys see only the jobs created with their own keys, and others answer `404`. Deleting a job needs its creator, an owner's or admin's key, or a service-account key (`403 video_not_owned` otherwise).
-- `GET /v1/videos/{id}/content` and refreshing an old job call the retired API and fail.
-- In Admin, the **Video** model type is shown as unavailable ("No supported provider yet"), and existing video models show **Provider API retired**.
+## Endpoints
 
-The request contract the planned adapter will serve: `model`, `prompt` (up to 32 KiB), `seconds` (`4`, `8` or `12`), `size` (`720x1280`, `1280x720`, `1024x1792` or `1792x1024`), as JSON or multipart. Remixes, edits, extensions and reference images are not supported. Jobs are one attempt and one hold each, priced per second of video by resolution, and take a jobs-at-once slot.
+| Route | Behaviour |
+|---|---|
+| `POST /v1/videos` | Creates a video job, as JSON or multipart. |
+| `GET /v1/videos` | The workspace's jobs this key can see; `after`, `limit` (1 to 100), `order`. |
+| `GET /v1/videos/{id}` | One job. A deleted video is `404`. |
+| `GET /v1/videos/{id}/content?variant=video` | The finished video ([below](#downloading)). `thumbnail` and `spritesheet` come from the server while it keeps them. |
+| `DELETE /v1/videos/{id}` | Deletes a finished job and its video ([below](#deleting)). |
+
+## Creating a video
+
+```json
+{"model": "example/video", "prompt": "A slow pan across a lecture hall at sunrise", "seconds": "8", "size": "1280x720"}
+```
+
+| Field | Supported |
+|---|---|
+| `model`, `prompt` | Required. The prompt is up to 32 KiB. |
+| `seconds` | A length the model's routes accept. Without it, the chosen route's default. Always sent to the provider, so the billed length is known. |
+| `size` | `WIDTHxHEIGHT`, a size the model's routes accept. Sent only when you name one. |
+
+Each route accepts the lengths and sizes its administrator set. A length or size none of your routes takes is refused with `400 unsupported_video_parameter`, with `param` naming it. Every other field (`input_reference`, `quality`, `seed` and the like) is refused the same way, naming it in `param`: remixes, edits, extensions, reference images and characters are not available. A model with no video route answers `400 unsupported_capability`.
+
+Before anything is sent, a video also needs:
+
+- **Storage.** The installation's file store must accept video outputs (an administrator setting, off by default); otherwise `400 video_storage_unavailable`. The workspace must be under its storage limit, counting 512 MiB for each of its videos still waiting for their output; otherwise `400 storage_quota_exceeded`.
+- **A price per second of video.** The route's price must have a video-seconds rate for every size the request may produce (`400 video_price_missing` otherwise), and no token charges (`400 video_price_charges_tokens`).
+- **A free "jobs at once" slot** (`429 job_limit_exceeded` otherwise).
+
+## States
+
+A job reads `queued`, `in_progress`, `completed` or `failed`. When the provider finishes, the gateway downloads the video once. **Until it is stored, the job still reads `in_progress`**, so a client that downloads as soon as it reads `completed` always finds the video. The charge is made when the provider completes the video, whether or not it could then be stored.
+
+## Downloading
+
+`GET /v1/videos/{id}/content` serves the gateway's stored copy, encrypted at rest, with the type the server gave it (`video/mp4`, `video/webm`, `video/quicktime`, or `application/octet-stream`), always whole (no `Range`).
+
+| Answer | When |
+|---|---|
+| `400 video_not_ready` | The video isn't stored yet. |
+| `410 video_output_unavailable` | It never will be. `reason` says why: for example `too_large` (over 512 MiB), `download_failed` or `storage_disabled`, or `completed_before_storage` for a video finished before v0.21.0. The job carries the same `output_unavailable: {reason}`. |
+| `410 video_output_expired` | The installation's video retention (7 days unless an administrator changed it) removed it. |
+| `503` | The file store is unavailable. |
+
+A stored video counts toward the workspace's storage and follows its [visibility setting](/docs/api/files#visibility), like files.
+
+## Deleting
+
+`DELETE` works on finished jobs only: a queued or running video is `400 video_in_progress`, because it is still running, and charged, at the provider. A finished job is deleted in this order: the gateway's stored copy, the job record, then the server's copy, best effort. The answer's `upstream_deleted` says whether the server's copy is known to be gone; it is `false`, for example, when the server offers no delete. OpenRouter has no delete, so its copy stays until its own expiry.
+
+Deleting needs the job's creator, a workspace owner's or admin's key, or a service-account key (`403 video_not_owned` otherwise).
+
+## Providers
+
+| Connection | Notes |
+|---|---|
+| OpenAI-compatible | Any server of the OpenAI video contract on an approved address. Thumbnails and spritesheets are available while the server keeps them. The cost is the price per second for the length the server reports, at the size billed. |
+| OpenRouter | OpenRouter's own video API. No thumbnail or spritesheet, and no delete. The cost is the cost OpenRouter reports. |
+| OpenAI | No longer offered: OpenAI shut down its Videos API on 2026-09-24. |
+
+A video is one request and one hold: the length times the highest per-second rate. A shorter clip is billed as reported. An unknown length, or a size the price doesn't value, keeps the hold and leaves the cost unknown. Guardrail rules don't check video requests.

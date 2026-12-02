@@ -1,0 +1,45 @@
+---
+title: v0.15.1
+description: Sign-in no longer fails when the identity provider closes an idle connection, and a dependency round that moves the AWS SDK and removes three security-advisory exceptions.
+---
+
+Released 2026-11-10. No migrations.
+
+A patch release after [v0.15.0](/docs/releases/v0-15-0): a sign-in fix and a dependency round. One change is visible to clients, for Bedrock streams.
+
+## Sign-in fix
+
+Sign-in could fail with `400 Login verification failed` when the identity provider, or a load balancer in front of it, closed an idle connection just as the gateway sent its token request. The gateway now opens a new connection for each identity request (discovery, token and signing keys). A request that fails for another reason, such as the provider being unreachable, still ends that sign-in, because each attempt is single-use.
+
+## Bedrock and S3 with the new AWS SDK
+
+The AWS SDK for Rust moves forward about thirty releases. It affects only the Bedrock provider and the S3 file store.
+
+- **AWS requests are signed with the gateway host's clock only.** The new SDK would correct its clock from response headers, which would let a response choose the signing time, so the gateway turns that off, as it behaved before. **Keep the host's clock synchronised:** AWS refuses requests signed more than about five minutes off, and nothing corrects it.
+- **Loading AWS credentials still waits at most 5 seconds,** so a stuck credential source fails a request quickly.
+- **A Bedrock stream broken at its first frame now fails in the stream.** Before, a corrupt first frame or a connection that stalled before it failed the request with an HTTP error, and routing could try another route. Now the client gets a `200` stream that ends in an error and can't fail over. It still fails closed and is never retried.
+
+Requests are still sent once, with no retries.
+
+## Also in this release
+
+- **Security advisories:** the dependency round removes three of the four documented advisory exceptions. The sign-in library moves to elliptic-curve crates that fix one; ES256, ES384 and EdDSA tokens are checked against an independent implementation. RSA verification is unchanged.
+- **Metrics:** `/metrics` now escapes `\`, `"` and line breaks in label values, as the text format requires.
+- **Dashboard libraries** are updated; some icons may look slightly different.
+- **Building from source** needs Rust 1.94.1 or newer. The pinned toolchain is still 1.99.1. The runtime base image is unchanged.
+- **Pull requests scan the candidate image** with the same scan the release uses, so an image like v0.14.0's is caught before a tag.
+
+## Upgrade guide
+
+No migrations and no runtime grant changes: the schema stays at `0080`. From v0.15.0, deploy v0.15.1 by digest as a normal rolling update. Going back is a redeploy of the v0.15.0 image.
+
+Coming from an earlier release, first follow the [v0.15.0 upgrade guide](/docs/releases/v0-15-0#upgrade-guide) and the guides it links.
+
+## Known limitations
+
+- **No test reaches real AWS.** Bedrock and STS are tested against local mocks, and S3 against MinIO and RustFS. Credential refresh, instance and container credentials, web identity and SSO, and a real AssumeRole aren't tested against AWS. If you use Bedrock or the S3 file store, try one replica against your real endpoints before rolling out.
+- Outbound connections to providers, S3 and trace export can still lose a request written to an idle connection the other end is closing. [v0.17.0](/docs/releases/v0-17-0) shortens the window and counts these losses, but doesn't remove it.
+
+## Upgrading
+
+The image is `ghcr.io/ncecere/open-model-gateway:v0.15.1@sha256:e27050b827fb10b5d409518c8adddb582e626952cf4122e7f893c2d312e9bed0`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.15.1) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.

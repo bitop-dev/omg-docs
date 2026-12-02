@@ -1,0 +1,84 @@
+---
+title: Workspace templates
+description: Write, review and publish templates that create a Team or Project with its people, catalogs, models and limits in one step.
+---
+
+A workspace template is a reviewed starting point for a new Team or Project. Once a template is published, a Platform Admin creates a workspace from it in one step: the owner and members, the catalogs, the models and the workspace's own limits, all at once or not at all.
+
+Templates are in **Admin › People › Workspace templates**. Platform Admins write, review, publish and apply them; Auditors read them. They are dashboard-only: admin API tokens can't use them.
+
+## What a template holds
+
+A template holds references, never secrets, emails, platform roles or SSO group mappings:
+
+- the **kind**: Team or Project;
+- its **catalogs**: the type's defaults, or a replacement list (up to 50);
+- **catalog models** to add to the workspace (up to 50);
+- optional **limits** for the workspace's own layer, which can only tighten what the platform sets;
+- **slots** for people: one owner slot, plus up to 9 admin or member slots, each required or optional, and for one person or several.
+
+In this release you write the content as JSON (**Content (JSON)**). The server checks it when you save, but there is no structured editor and no comparison between versions. The [management API guide](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/management-api.md#onboarding-templates-84) gives the exact shape.
+
+A template's name is free text, up to 120 characters, and unique ignoring case. Versions are numbered. Slot names are 1 to 32 characters of lowercase letters, digits, `_` and `-`, starting with a letter. Template and slot names can't be edited or erased afterwards: never put personal data in them.
+
+## Write, review, publish
+
+<Steps>
+<Step>
+
+### Write
+
+**Create template** takes a name (unique, ignoring case) and the content. It becomes version 1, waiting for review. **Add version** starts a new version from the latest content. Versions never change once written.
+
+</Step>
+<Step>
+
+### Review
+
+Another Platform Admin opens the template and chooses **Approve…** on the waiting version. Nobody approves their own version: the button is shown disabled to its author, with the reason. An installation with a single Platform Admin can't publish templates.
+
+</Step>
+<Step>
+
+### Publish
+
+**Publish…** makes a reviewed version the one that can be used. It retires the version that was published before. **Retire…** takes any version out of use.
+
+</Step>
+</Steps>
+
+<Screenshot slot="admin-workspace-template" />
+
+A template's page lists its versions with their state (waiting for review, reviewed, published or retired), their author ("You" or "Another admin") and a content hash, and offers each version only the step you can take now. Nothing is ever deleted. A template can have at most 100 versions, retired ones included, and an installation at most 500 templates. Templates are never deleted, so a template's name stays taken.
+
+Review covers what the template stores: its references and limits. Creating a workspace uses the referenced catalogs and models as they are at that moment.
+
+## Create a workspace from a template
+
+**Create workspace…** on the published version asks for the workspace's name and a person for each slot, searched by email. Each person must be active and have a platform role, and can be in only one slot. Then it creates, in one step:
+
+- the Team or Project and its owner;
+- its catalogs, if the template replaces them;
+- each model, which must still be in the resulting catalogs;
+- its limits, checked against the platform's current defaults;
+- a manual membership for each person. It never grants a platform role or a group membership.
+
+The new workspace opens when it is done. Afterwards it is an ordinary Team or Project: change it as any other (see [Teams and Projects](/docs/administration/teams-and-projects)).
+
+If anything no longer fits, nothing is created and the dialog shows why:
+
+| Reason | Means |
+|---|---|
+| The version isn't the published one | Someone published or retired a version since. |
+| A catalog or model no longer exists | Fix the template and publish a new version. |
+| A model is no longer in its catalogs | The same. |
+| The limits exceed the platform's | A platform default became stricter than the template's limits. |
+| A person assigned to a slot cannot have workspace access | One of the people chosen can't have access. The message doesn't say which slot: check each person and pick someone else. |
+| Invalid request | The assignments don't fit the template, for example more than 100 people in all. The message doesn't say what is wrong. |
+
+## Limits of templates
+
+- Creating a workspace never changes an existing one, and publishing a newer version doesn't change workspaces made from an older one.
+- No page shows which template a workspace came from. The [audit log](/docs/administration/audit-log) records it (`workspace_template.applied`), with every other step (`created`, `version_created`, `reviewed`, `published`, `retired`) and the usual workspace, membership, catalog, model and limit events.
+- The dialog uses a new request each time you open it. If creating a workspace times out on your side, check the Teams or Projects list before trying again, or you may create a second one.
+- Templates record their author, reviewer and the admin who applied them. After a person's data is removed, those records keep only their user id, as the audit log does.

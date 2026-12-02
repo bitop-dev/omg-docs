@@ -12,7 +12,7 @@ The repository includes a local demo: its own PostgreSQL container, a small Open
 ## What you need
 
 - Docker with Compose v2
-- Rust through `rustup`: the repository pins the compiler (Rust 1.99.1) in `rust-toolchain.toml`, and `rustup` installs it the first time you build
+- Rust through `rustup`: the repository pins the compiler (Rust 1.100.0) in `rust-toolchain.toml`, and `rustup` installs it the first time you build
 - Node.js 22.12 or later, and npm
 - A clone of [the repository](https://github.com/bitop-dev/open-model-gateway)
 
@@ -51,7 +51,7 @@ python3 scripts/demo-runtime.py
 npm run build --workspace @omg/web -- --outDir ../../.local/enterprise-rebuild/web-dist
 ```
 
-`bootstrap-demo` seeds the personas and sample configuration once; running it again changes nothing. `demo-runtime.py` creates a restricted database role for the running gateway and writes its private environment file (readable by you only; never print or commit it).
+`bootstrap-demo` seeds the personas and sample configuration once; running it again changes nothing. From v0.20.0 it refuses any database already in use, and its database URL must name `127.0.0.1` or `[::1]`, not `localhost`. `demo-runtime.py` creates a restricted database role for the running gateway and writes its private environment file (readable by you only; never print or commit it).
 
 </Step>
 <Step>

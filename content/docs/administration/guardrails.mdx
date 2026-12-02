@@ -1,0 +1,135 @@
+---
+title: Guardrails
+description: Set the guardrail rules every workspace of a kind gets, override them for one Team or Project, and choose detectors.
+---
+
+Guardrails check the text of requests, and optionally of responses, against rules: for leaked secrets, personal data, your own patterns, and, with a detector model, moderation and prompt-injection signals. A rule can record what it finds, replace it, or refuse the request. Guardrails are off until someone adds a rule. Nothing is checked on an installation with no rules.
+
+This page is for Platform Admins, who set the platform's rules, and Auditors, who read them. What people calling the gateway see, and how a workspace's owners add their own rules, is in [Guardrails](/docs/using/guardrails) under Using.
+
+<Callout title="What guardrails are, and aren't">
+  Pattern detectors miss things and model detectors are probabilistic. Guardrails reduce the risk of text going where it shouldn't; they are not a guarantee and not a compliance certificate. Matched text is never stored: a decision records the rule, its category and a count, nothing more.
+</Callout>
+
+## What is checked
+
+- **Input** of generation requests (Chat Completions, Responses, Messages, token counts and the lines of gateway-run batches) and of embeddings requests. Rules run before the request is routed or admitted, so a refused request reserves nothing and reaches no provider.
+- **Responses** of generation requests, for a rule whose **On responses** setting isn't Off.
+- **Never read:** images, audio, PDF documents and other content that isn't plain text, image generation, transcription and realtime sessions. A rule decides what happens to such content (below).
+
+The text beside an image is still read. Each page that shows rules starts with a **What is checked** note that says the same for your release.
+
+## Where rules come from
+
+Rules come in three layers, like [limits](/docs/administration/limits-and-budgets):
+
+| Layer | Set by | Where |
+|---|---|---|
+| **Workspace-type default** | Platform Admins | **Admin › Settings › Guardrails**, one tab each for the Team, Project and Personal default. It applies to every workspace of that kind without an override. |
+| **Platform override** for one workspace | Platform Admins | A Team's or Project's **Guardrails** tab in Admin. It replaces the default for that workspace. A personal workspace's override is set through the management API only (`PUT /api/v1/platform/workspaces/{ws}/guardrails`). |
+| **The workspace's own rules** | A Team's or Project's owners and admins; a personal workspace's owner | **Workspace › Settings › Guardrails**. They can add rules or **Tighten** a platform rule. They can never weaken or remove one. |
+
+<Screenshot slot="admin-guardrails" />
+
+The rules in effect are the platform layer's rules plus the workspace's own. Every rule runs on its own, and for each request the strictest outcome wins: Block, then Redact, then Monitor. A workspace's tightening can make a rule's action or response check stricter, refuse what the rule lets through unread, refuse when its detector can't answer, lower a model rule's threshold, or make it read all turns. Workspaces can't add model rules of their own; only the platform layers hold them.
+
+Removing a platform rule also ends the workspaces' tightenings of it. Starting an override on a Team or Project (**Override the default**, which copies the default's current rules) or resetting it (**Reset to default**) does the same for the rules it replaces: the dialog says how many of that workspace's tightenings stop applying.
+
+### Keep text inside the gateway
+
+Each platform layer has **Keep text inside the gateway**. While it is on, no rule that sends text to a model is effective in the workspaces it reaches: the dashboard offers no model rules, the API refuses to store one (`403 guardrail_egress_not_allowed`), and a rule stored before shows as inactive, never silently dropped. Pattern rules always run inside the gateway.
+
+## Detectors
+
+**What runs** (a tab of **Admin › Settings › Guardrails**) lists each detector, where it sends text, and whether your release provides it.
+
+| Detector | Looks for | Where text goes |
+|---|---|---|
+| **Patterns** | **Secrets**: built-in shapes of cloud and service keys, tokens, private keys, JWTs, connection strings with a password, and the gateway's own API keys. **Personal data**: the kinds you tick (Email, Phone, Payment card, IBAN, US SSN, IP address). **Custom patterns**: your own regular expressions, up to 50 per layer and 512 bytes each. | Stays inside the gateway. Free. |
+| **System One model** | Moderation, prompt injection or personal data (names and addresses included), scored against a threshold. | Sent to the detector model you choose, through its route's provider. Billed. |
+| **Model judge** | Moderation, prompt injection or personal data by a built-in rubric, or anything you describe in a rubric of the rule's own. | Sent to the chat model you choose, through its route's provider. Billed. |
+| **External service** | | Not in this release. |
+
+### Personal data
+
+Each kind checks what it matches: a valid check digit for payment cards (Luhn) and IBANs (mod 97), the issued ranges for US Social Security numbers written with dashes, public addresses only for IP addresses, and no reserved example domains for email. Other countries' identifiers need a custom pattern. A rule names at least one kind, and the dialog ticks none to begin with.
+
+Expect false positives on numeric tables: four groups of four digits is how a card is written, so a Block rule on payment cards refuses some spreadsheets and logs. Text is read as sent: full-width digits, zero-width characters, encoded values and a value split across messages aren't found.
+
+<Callout type="info" title="Start with Monitor">
+  Add a rule as **Monitor** first, especially on coding traffic, and read its decisions in [Logs](/docs/administration/usage-logs-and-cost-centers#guardrail-decisions) for a week or two. Then block what must never leave, such as secrets, payment cards, IBANs and US SSNs.
+</Callout>
+
+### Model rules
+
+System One and model-judge rules ask a model the gateway serves. In the rule dialog you choose:
+
+- the **detector model** (System One: an enabled model that serves System One) or **judge model** (an enabled model that serves Chat Completions);
+- what it **asks about** and, for the judge, whether it **judges by** the built-in rubrics or **a rubric of its own**: one line of up to 2,000 characters, written by Platform Admins only and never shown to workspace members;
+- **Monitor** or **Block** (never Redact);
+- the **threshold** and the **timeout**;
+- what it **reads**: **New content** (the default: what was sent since the assistant last replied) or **All turns** (the user and tool text of every turn, at a cost that grows with the conversation). No scope reads system or developer text, assistant text, tool definitions or the arguments of an assistant's tool calls;
+- **If the detector can't answer**: refuse the request, or let it go on unjudged and record it.
+
+Pick a judge model that answers a forced tool call directly: the judge allows a short answer, so a model that reasons by default is cut off on every check. At most 64 KiB of text is judged per check.
+
+**Every check is a billed request.** A model rule's detector call is billed to the requesting key's workspace and key, and counts against that key's and workspace's budgets and rate limits like the request itself; it is billed even when the request is then refused, and on every retry. It is never counted as a client request: Logs lists it under **Guardrail detector calls** on its parent request's page, with its cost, and the **Usage & costs** overview notes "plus N guardrail detector calls" under Requests and "including $… for guardrail detectors" under Spend. Spend and tokens include detector calls. Rules that name the same model with the same timeout and scope share one call.
+
+A fail-open model rule is advisory under load: when the gateway's guardrail capacity is full, it lets the request go on and records that it didn't check it. A model a rule names can't be renamed while the rule exists. If a workspace can't use the model (it was disabled, or has no route the workspace may use), the workspace's rules in effect mark the rule **Model unavailable**, and the rule does what its **If the detector can't answer** setting says.
+
+## What a rule does
+
+### On input
+
+| Action | What happens |
+|---|---|
+| **Monitor** | The request goes on unchanged. The decision is recorded. |
+| **Redact** | Pattern rules only, and generation requests only. Each value found is replaced with a placeholder such as `[REDACTED:EMAIL_1]` before the request is routed, so the provider never sees it. **Replace in** chooses users' own text on every turn (the default), only what users sent since the assistant last replied, or user text and tool results. Assistant turns, tool calls, system text and tool definitions are never changed: what a redact rule finds there is sent, and recorded as monitored. |
+| **Block** | The request is refused with `400 guardrail_input_blocked` before anything is reserved or sent. |
+
+Redaction keeps a value's number the same on every turn, so an agent's resent history stays identical and the provider's prompt cache keeps working. Nothing maps a placeholder back, so replies can contain `[REDACTED:…]`. For secrets, prefer Block: a value an agent reads into a tool result is still sent under the default scope.
+
+### On responses
+
+**On responses** sets what a rule does with what a generation request sends back. A response that is cut or withheld is still charged: the provider did the work.
+
+| Setting | What the caller sees | Rules |
+|---|---|---|
+| **Off** | Nothing changes. | All |
+| **Monitor** | Nothing changes. The response is checked after it ended, and the decision recorded. | All |
+| **Stop** | The stream is forwarded a short distance behind what the rule has read, and cut at the first finding with an error and no successful end. Tool calls are held whole until the response ended. A complete (non-stream) response is treated as under Block. | Pattern rules only |
+| **Block** | Nothing until the response ended and was checked; then it is released unchanged, or withheld with `guardrail_output_blocked`. | All |
+
+A Stop rule's custom patterns must have a bounded match length (the dialog refuses an unbounded one). On a translated route that shows a Messages client the model's reasoning, Stop works as Block. A response withheld or cut by a rule is never retried and never fails over.
+
+### What it can't read
+
+**What it can't read** decides what a Block or Redact rule does with content it can't read: an image, audio, a PDF, or a whole workload that is never read.
+
+- **Refuse the request** (the default): the request is refused with `guardrail_not_supported` after its text is checked.
+- **Let it through unread and record it**: the request goes on, and the decision is recorded as not readable.
+
+A rule can also cover the **Image generation**, **Transcription** and **Realtime sessions** workloads, which are never read. A Block rule that refuses what it can't read then refuses *every* request of that workload. The dialog says so before you save, naming whom the layer reaches. Monitor rules always let unreadable content through and record it.
+
+### If the rule can't run
+
+**If the rule can't run** applies when a rule can't run at all, for example a stored pattern that no longer compiles: refuse the request (`503 guardrail_detector_failed`), or let it go on and record it. It never applies to a busy gateway or a slow pattern: a request whose text the gateway can't scan in time is refused with a retryable `503 guardrail_unavailable`, under any rule, Monitor included.
+
+### Batches
+
+Lines of a gateway-run batch go through the same rules as interactive requests. A provider-run (native) batch is refused when it is created under an input Block or Redact rule, or an output Stop or Block rule, because the gateway never reads its lines or results. People can run such a batch in the gateway instead; see [Batches](/docs/using/batches).
+
+## Decisions this month
+
+A Team's or Project's **Guardrails** tab in Admin shows its platform override (or the default that applies), its own rules read-only, and **Decisions this month**: counts per outcome and category, with the personal-data kind, and a response's decisions marked **Response ·**. Findings count distinct matched values; no text is kept. A request refused because the gateway was too busy to check it writes no row and isn't counted.
+
+<Screenshot slot="admin-team-guardrails" />
+
+A personal workspace has no page in Admin. Its monthly totals per action and category are available only through the management API (`GET /api/v1/platform/workspaces/{ws}/guardrails`, as `decisions_this_month`), and only for the platform's rules: nothing about the owner's own rules or the platform rules they tightened, and no personal-data kind. Individual decisions are on each request's page in [Logs](/docs/administration/usage-logs-and-cost-centers#guardrail-decisions).
+
+## Editing safely
+
+- Every save names the layer as your page loaded it. If another admin changed it since, the save is refused and the page reloads the current rules with "This changed since you opened it."
+- A change to a default applies at once to every workspace of that kind without an override. The dialog says so.
+- Changes are in the [audit log](/docs/administration/audit-log) as `guardrail_policy.updated`, with the layer, rules, actions and modes. Custom patterns and rubrics are recorded as a count, never their text. A change to a Team's or Project's rules (its own or a platform override) is also in that workspace's audit log. A change to a default is only in Admin's audit log. A change to a personal workspace's rules is only in its owner's audit log.
+- The gateway's guardrail capacity, the size of response it reads, and the output it holds for Block and Stop rules are server settings; see [Configuration](/docs/self-hosting/configuration).

@@ -1,0 +1,89 @@
+---
+title: v0.13.0
+description: Reviewed onboarding templates that create a Team or Project in one step, with its owner, members, catalogs, models and limits.
+---
+
+Released 2026-11-07. Migrations `0074` and `0075`.
+
+Onboarding templates for Teams and Projects. A Platform Admin writes a template, a different Platform Admin reviews it, and once it's published it creates a Team or Project in one step: the owner and members, catalogs, catalog models and local limits.
+
+## Workspace templates
+
+**Admin › Workspace templates** (under People) lists and creates templates. Platform Admins write them, in the browser only; Platform Auditors can read them.
+
+- **What a template sets:** the kind (Team or Project); its catalogs, either the type's defaults or a replacement list; catalog models to select; optional local limits, which can only tighten; and member slots: one owner slot and up to 9 admin or member slots, each required or optional, for one person or several. Templates hold references only, never secrets, emails, platform roles or group mappings.
+- **Versions.** A version can't be changed once written. A Platform Admin **other than its author** approves it, then it can be published, which retires the previously published version. Any version can be retired. Nothing is ever deleted. A template's page lists its versions with their state, author and content hash, and offers only the step you can take.
+- **Limits:** up to 100 versions per template and 500 templates, counted over their lifetime: retired versions and templates still count. Names are unique, ignoring case and surrounding spaces, and a retired template's name stays taken.
+
+## Create a Team or Project from a template
+
+**Create workspace** on the published version asks for the name and a person for each slot, then opens the new Team or Project.
+
+- It writes, in one transaction, only what you could already write yourself: the workspace and its owner, the catalogs, each model (which must be eligible under those catalogs), the local limits (checked against the platform's limits, as a workspace's own limits are) and a manual grant for each person. Each person must have an active account with access to the gateway. It never grants a platform role or a group grant.
+- **All or nothing.** Anything that no longer fits refuses the whole thing with `409` and changes nothing: a version that's no longer the published one, a missing catalog or model, limits above the platform's, or an ineligible person, named by slot.
+- Retrying with the same request returns the same workspace. Each application is recorded with the version and content hash it used, and every workspace, membership, catalog, model and limit change is audited as if made directly.
+
+See [Workspace templates](/docs/administration/workspace-templates).
+
+<Callout type="warn" title="Never put personal data in template names">
+Template, version and slot names are free text and can't be edited or erased later, including when a person's data is removed. Templates record their author, reviewer and the admin who applied them by user id, which stays after that person's data is removed, as in the audit log.
+</Callout>
+
+## Also in this release
+
+- A workspace's **Models** page offers **Request** only to members, not to a Platform Admin or Auditor viewing it without membership.
+- Applying a template takes the exclusive catalog lock, as creating a workspace does, so it briefly holds back new requests.
+
+## Before you upgrade
+
+- **Generated management clients** need the new OpenAPI document: eight new operations (263 in all), an optional `slot` field in the error body, and five new `409` reasons (`template_version_stale`, `template_reference_unavailable`, `template_model_unavailable`, `template_limits_exceed_platform`, `template_assignment_ineligible`).
+- **Audit consumers** see new `workspace_template.*` actions: `created`, `version_created`, `reviewed`, `published`, `retired` and `applied`.
+
+## Upgrade guide
+
+Two migrations, `0074` and `0075`, and new runtime grants. They only create new tables, but their foreign keys briefly lock `users` and `workspaces`, so don't migrate while anything else is writing to the database.
+
+<Steps>
+<Step>
+
+### Back up
+
+Back up with `scripts/backup.py` and run `verify`.
+
+</Step>
+<Step>
+
+### Stop every replica
+
+v0.13.0 doesn't start on a v0.12.0 schema, and v0.12.0 stops being ready once `0074` has committed. With Helm, scale the Deployment to 0 and suspend any autoscaler.
+
+</Step>
+<Step>
+
+### Migrate and grant
+
+With Helm, `helm upgrade --set migrations.run=true`. Without it, as the migrator, run `open-model-gateway migrate`, then `open-model-gateway grants apply`. If a migration fails after one has committed, fix the cause and run them again with v0.13.0; don't `helm rollback`.
+
+</Step>
+<Step>
+
+### Start and check
+
+Start v0.13.0 by digest, restore the replica count and autoscaler, and wait for `/health/ready` to report `schema: ok`. Run `open-model-gateway grants verify`, then check sign-in and one inference request.
+
+</Step>
+</Steps>
+
+There are no down migrations: going back means restoring the backup into a new database. Coming from an earlier release, first follow the [v0.12.0 upgrade guide](/docs/releases/v0-12-0#upgrade-guide) and the guides it links.
+
+## Known limitations
+
+- **An installation with a single Platform Admin can't publish templates,** because a version needs a second admin's approval. Only approval needs a second admin; the author can publish and apply.
+- Template content is written as JSON in the dashboard. The server checks it, but there's no form editor and no comparison between versions.
+- Applying only creates a new workspace. It doesn't change an existing one or re-apply a newer version, and no page shows which template a workspace came from (the audit log does).
+- Approval covers the template's references and limits, not what the referenced catalogs and models contain later: applying uses their current state.
+- The dashboard starts a new request each time **Create workspace** opens. If one times out and you open it again, check the Teams or Projects list first, or you can create a second workspace.
+
+## Upgrading
+
+The image is `ghcr.io/ncecere/open-model-gateway:v0.13.0@sha256:efc4fdeb8ef905ba3f24f298833cc673d193e460d81d99c33e2feeca1ea895dd`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.13.0) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.

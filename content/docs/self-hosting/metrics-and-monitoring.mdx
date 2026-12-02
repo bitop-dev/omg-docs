@@ -1,15 +1,15 @@
 ---
 title: Metrics and monitoring
-description: Liveness and readiness checks, the Prometheus metrics listener, OpenTelemetry traces, metrics and logs, example alert rules and dashboard, and what to do when they fire.
+description: Liveness and readiness checks and the connection cap, the Prometheus metrics listener, OpenTelemetry traces, metrics and logs, example alert rules and dashboard, and what to do when they fire.
 ---
 
 ## Health checks
 
-Both are on the public port, need no authentication and never return error details.
+Both are on the public port, need no authentication and never return error details. From v0.22.0, `/health/live` is also served on the metrics listener (`GATEWAY_METRICS_ADDR`).
 
 | Endpoint | Returns |
 |---|---|
-| `GET /health/live` | `200 {"status":"ok"}`, without touching the database. Use it for restarts. |
+| `GET /health/live` | `200 {"status":"ok"}`, without touching the database. Use it for restarts, on the metrics listener. |
 | `GET /health/ready` | `200` only when every check passes, `503` otherwise. Use it for load-balancer membership and the container health check. |
 
 ```json
@@ -25,9 +25,18 @@ Inside the container, which has no shell or `curl`, the image's health check run
 
 Probe `/health/ready` from outside as well, since metrics can't tell you the public address is reachable.
 
+### Probes and the connection cap
+
+From v0.22.0 the public listener refuses connections past `GATEWAY_MAX_CONNECTIONS` with `503` ([connection bounds](/docs/self-hosting/configuration#connection-bounds)), and a probe on the public port is a connection like any other. So:
+
+- **Ask readiness on the public port.** A replica at its cap fails it and leaves rotation, which is right: new connections go to the others.
+- **Ask liveness on the metrics listener.** It has its own cap of 32, which public traffic never reaches, so a full replica keeps answering and isn't restarted with its requests still running. The Helm chart does this by default. Without a metrics listener, liveness can only be asked on the public port, and a full replica is restarted.
+- **Keep the metrics listener reachable only by probes and scrapers.** Anything that can reach it can hold its 32 connections and fail liveness.
+- **A replica that stays full isn't restarted for you.** Alert when a replica stays not ready for more than a few minutes while `gateway_http_connections_refused_total` rises, and restart it by hand once you've looked.
+
 ## Metrics
 
-Set `GATEWAY_METRICS_ADDR` (for example `127.0.0.1:9464`) to serve Prometheus metrics on a **separate** listener: `GET /metrics` in OpenMetrics format, everything else `404`. It has no authentication, so keep it on loopback or a private scrape network, and never route your proxy to it.
+Set `GATEWAY_METRICS_ADDR` (for example `127.0.0.1:9464`) to serve Prometheus metrics on a **separate** listener: `GET /metrics` in OpenMetrics format and, from v0.22.0, `GET /health/live`; everything else `404`. It has no authentication, so keep it on loopback or a private scrape network, and never route your proxy to it.
 
 Labels are deliberately few: route templates (not raw paths), provider kinds and configured model names (at most 200 each, then `other`), and safe error codes. No workspace, key, user or request ids, and nothing from prompts or responses.
 
@@ -52,7 +61,7 @@ Labels are deliberately few: route templates (not raw paths), provider kinds and
 | `gateway_history_partition_months_ahead` | gauge | `table`. Future monthly partitions still available; an alert fires below 2. |
 | `gateway_usage_rollup_hours_total` | counter | Hourly usage rollups computed. |
 | `gateway_history_verify_findings` | gauge | Findings from the hourly `history_verify` job; should stay at 0. |
-| `gateway_admission_denials_total` | counter | `code`, `scope` (`installation` no longer occurs: installation-wide limits were removed in v0.4.0) |
+| `gateway_admission_denials_total` | counter | `code`, `scope` (`installation` no longer occurs: installation-wide limits were removed in v0.4.0). From v0.20.0, `code="scope_busy"` with `scope="scope_lock"` counts [shed admissions](/docs/self-hosting/scaling#scoped-admission), and from v0.21.0 `scope="guardrail_capacity"` counts guardrail detector calls refused for lack of capacity. |
 | `gateway_reservations_held` | gauge | `state` (`pending`, `unknown`) |
 | `gateway_alert_evaluations_total` | counter | `result` |
 | `gateway_alert_rule_failures_total` | counter | |
@@ -87,6 +96,15 @@ Labels are deliberately few: route templates (not raw paths), provider kinds and
 | `gateway_trace_dropped_spans_total`, `gateway_trace_deliveries_total`, `gateway_trace_rejected_spans_total` | counter | `reason` / `outcome` / none. Trace export ([below](#opentelemetry-exports)). New in v0.8.0. |
 | `gateway_otlp_metrics_pushes_total`, `gateway_otlp_metrics_dropped_total`, `gateway_otlp_metrics_rejected_points_total` | counter | `outcome` / `reason` / none. OTLP metrics export. New in v0.9.0. |
 | `gateway_otlp_logs_pushes_total`, `gateway_otlp_logs_dropped_total`, `gateway_otlp_logs_rejected_records_total`, `gateway_otlp_logs_suppressed_total` | counter | `outcome` / `reason` / none / `event`. OTLP operational logs export. New in v0.9.0. |
+| `gateway_accounting_failures_total` | counter | `stage`, `cause`. Why accounting failed, one per failed operation, with a matching `accounting unavailable` warning in the log. No series until the first failure: treat a missing series as zero. New in v0.16.0, more stages in v0.17.0. |
+| `gateway_upstream_connection_lost_total` / `gateway_upstream_connections_opened_total` | counter | `client` (`openai`, `openrouter`, `anthropic`, `bedrock`, `local`, `s3`, `export`). Requests that lost a pooled outbound connection (v0.17.0), and connections each client opened (v0.20.0). Every series starts at zero from v0.20.0. |
+| `gateway_json_structure_refusals_total` | counter | `route`. JSON bodies refused for parsing into more than 16 MiB of structure. New in v0.20.0. |
+| `gateway_image_input_buffer_bytes` / `gateway_image_input_buffer_in_use_bytes` / `gateway_image_input_refusals_total` | gauge / gauge / counter | none / none / `reason` (`busy`, `too_large`, `timeout`, `key_share`, and from v0.21.0 `file_reads`). The per-replica buffer for large image bodies. New in v0.20.0. |
+| `gateway_token_counts_total` | counter | `outcome` (`provider`, `estimate`, `limited`, `error`). Messages token counts. New in v0.20.0. |
+| `gateway_job_lease_renewals_total` | counter | `outcome` (`renewed`, `failed`, `lost`). Provider job poller lease renewals. New in v0.20.0. |
+| `gateway_guardrail_decisions_total` / `gateway_guardrail_detector_seconds` | counter / histogram | `stage`, `detector`, `family`, `action` / `detector`. Guardrail decisions, and how long detectors take. New in v0.20.0. |
+| `gateway_guardrail_unscanned_total` / `gateway_guardrail_output_unrecorded_total` | counter | `reason`. Requests and responses guardrails couldn't scan or record, for example for lack of capacity. New in v0.20.0 and v0.21.0. |
+| `gateway_http_connections_refused_total` | counter | `listener` (`main` for the public listener, `metrics`). Connections refused at the [connection cap](/docs/self-hosting/configuration#connection-bounds). New in v0.22.0. |
 
 Counters and most gauges are per replica: `sum` them. `gateway_reservations_held` and the alert, webhook and report gauges count the whole installation and are exported by one replica at a time, so take the `max` across replicas.
 
@@ -95,10 +113,10 @@ Counters and most gauges are per replica: `sum` them. `gateway_reservations_held
 The repository's `deploy/monitoring/` has:
 
 - `prometheus.example.yml`: a scrape configuration;
-- `prometheus-rules.yml`: example alerts for metrics down, 5xx rate, p95 latency, held settlements, growing unknown reservations, a stuck pending floor, budget denials, capacity saturation, upstream failure rate, time to first token, pool saturation, alert-evaluator failures and collector errors (validated with `promtool`; thresholds are starting points);
+- `prometheus-rules.yml`: example alerts for metrics down, 5xx rate, p95 latency, alert email failures, accounting failures (`GatewayAccountingFailures`, and `GatewaySettlementAccountingFailures` for failures that leave money held), held settlements, growing unknown reservations, a stuck pending floor, budget denials, capacity and guardrail capacity saturation, upstream failure rate and lost upstream connections, time to first token, failing job lease renewals, a native batch accepted after it ended, pool saturation, scope lock waits, alert-evaluator failures and collector errors. CI checks them with `promtool`, and unit-tests the accounting, metrics-down and connection-loss alerts. Thresholds are starting points;
 - `grafana-dashboard.json`: a Grafana dashboard with overview, HTTP, inference, accounting and internals rows.
 
-From v0.5.0 the `GatewaySettlementHeld` example alert also fires on settlement writes that time out. From v0.8.0, `GatewayAlertEmailPersistentFailure` fires when alert email has failed or run out of retries in the last 24 hours, for 15 minutes; send it through a channel other than the gateway's own email. The example files have no rules yet for the v0.6.0 sign-in, egress and audit export metrics: add the ones below yourself.
+From v0.5.0 the `GatewaySettlementHeld` example alert also fires on settlement writes that time out. From v0.8.0, `GatewayAlertEmailPersistentFailure` fires when alert email has failed or run out of retries in the last 24 hours, for 15 minutes; send it through a channel other than the gateway's own email. The example files have no rules yet for the v0.6.0 sign-in, egress and audit export metrics, or for the v0.22.0 connection cap: add the ones below yourself. If you copied the example files before, copy them again after an upgrade for the new rules and dashboard panels.
 
 ## Sign-in, egress and audit export
 
@@ -110,6 +128,7 @@ Starting points for the metrics new in v0.6.0:
 | Refused destinations | `sum by (purpose) (increase(gateway_egress_denied_total[15m])) > 0` | Something tried to reach an address the policy refuses, such as a private, loopback or metadata address. A new failure after an upgrade usually means a private network is missing from `GATEWAY_EGRESS_PRIVATE_ALLOW`. |
 | Audit export falling behind | `max(gateway_audit_export_oldest_seconds) > 900` | The oldest waiting audit event is over 15 minutes old: the receiver is down or refusing deliveries. |
 | OTLP collector refusing events | `sum(increase(gateway_audit_export_rejected_records_total[15m])) > 0` | The collector refused events for good; receivers see the gap. |
+| A replica at its connection cap | `sum by (instance) (increase(gateway_http_connections_refused_total{listener="main"}[5m])) > 0` together with the replica not ready | New connections are refused. A replica that stays full isn't restarted for you: look, then restart it by hand. |
 
 The gateway's own database credentials could stop the audit export, so also alert at the receiver, on gaps and on silence. See [Audit export to a SIEM](/docs/self-hosting/audit-export#what-receivers-should-alert-on).
 
@@ -132,6 +151,8 @@ Besides Prometheus scraping, the gateway can push to an OpenTelemetry collector 
 
 - **Held settlements**: the gateway couldn't record a result, or the write took over 3 seconds. Holds are kept, never refunded as zero. Fix the database first; expired holds become unknown, then review unknown usage. During a database failover this is expected: see [Kubernetes](/docs/self-hosting/kubernetes#failover-timing).
 - **Unknown reservations**: they keep budget holds and can block budgeted requests (`unresolved_usage`). Resolve them with evidence; never delete reservations.
+- **Shed admissions** (`503 scope_busy`): one workspace or key is busier than its own rows can take, or admissions are stalled behind slow commits. Clients should retry after `Retry-After`; split independent workloads across workspaces. See [Scaling](/docs/self-hosting/scaling#scoped-admission).
+- **Accounting failures**: read the `stage` and `cause` labels. A `pool_timeout` or `deadline_acquiring_connection` usually means the pool or the database is starved; failures at a settlement stage leave holds for reconciliation.
 - **Capacity or pool saturation**: requests beyond `GATEWAY_MAX_CONCURRENT_REQUESTS` get `429`. From v0.4.0, admission locks a workspace's and a key's own rows rather than one installation-wide row, so adding replicas raises overall capacity; one workspace or key still tops out on its own rows by design. See [Scaling](/docs/self-hosting/scaling).
 - **Upstream failures**: check the provider and the connection's credential. Routes that keep failing are skipped for their cooldown. If `gateway_egress_denied_total{purpose="provider"}` rises at the same time, the address policy refused the destination.
 - **Audit export behind**: open Admin › Settings › Audit export for the last error. Nothing is dropped while it retries; events wait in the queue.

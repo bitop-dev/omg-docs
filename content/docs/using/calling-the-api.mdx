@@ -101,7 +101,7 @@ message = client.messages.create(
 print(message.content[0].text)
 ```
 
-`/v1/messages` works with any text model whose administrator enabled Messages for it, whatever the provider: Anthropic and Amazon Bedrock routes, and OpenAI, OpenRouter and self-hosted routes, where the gateway translates the request. The gateway accepts `anthropic-version: 2023-06-01` only; Anthropic SDK releases that send a newer API version (2026-10-21) are refused until the gateway supports it.
+`/v1/messages` works with any text model whose administrator enabled Messages for it, whatever the provider: Anthropic and Amazon Bedrock routes, and OpenAI, OpenRouter and self-hosted routes, where the gateway translates the request. The gateway accepts `anthropic-version: 2023-06-01` and `2026-10-21`, the version current Anthropic SDKs send. Under `2026-10-21`, `temperature`, `top_p` and `top_k` are refused with `400`, as Anthropic's API does.
 
 </Tab>
 <Tab value="curl">
@@ -148,6 +148,30 @@ result = client.embeddings.create(
 
 The gateway returns float vectors, or base64 when you ask for `encoding_format="base64"` (little-endian 32-bit floats). The OpenAI SDKs ask for base64 by default and decode it for you, so you don't need to set anything. Batch embedding lines are the exception: they accept `float` only.
 
+## Images and files
+
+Chat Completions, Responses and Messages take images in user messages as base64 data URLs (`data:image/png;base64,…`; also JPEG, WebP and GIF), up to 5 MiB each and 20 per request:
+
+```python
+import base64
+image = base64.b64encode(open("chart.png", "rb").read()).decode()
+reply = client.chat.completions.create(
+    model="example/chat",
+    messages=[{"role": "user", "content": [
+        {"type": "text", "text": "What does this chart show?"},
+        {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{image}"}},
+    ]}],
+    max_completion_tokens=300,
+)
+```
+
+- **Which models.** Only routes whose administrator allowed images take them, except Anthropic routes called through `/v1/messages`, which always take them. If none of the model's routes does, the request is refused with `501 unsupported_capability` before anything is held. Responses with images works only on OpenAI routes.
+- **Image URLs are refused.** Neither the gateway nor the provider fetches a URL from your request. Send the image's data, or a file you uploaded (below).
+- **Larger bodies.** A request body can be up to 2 MiB, or up to 20 MiB by default when the extra is images. Such a body must declare its length (the SDKs do) and keep arriving: a stalled upload is refused with `408`. When the gateway is busy with other large bodies it answers `503 image_input_busy` with `Retry-After: 1`.
+- **Files by id.** Instead of inlining, you can [upload a file](/docs/using/files) (purpose `user_data`, `vision` or `assistants`) and reference it: a Chat Completions `file` part, or a Responses `input_image` or `input_file`, with its `file_id`. The file may be an image, a UTF-8 text file (sent as text) or a PDF (sent as a document, only to routes whose administrator allowed PDFs). A file your key can't see is `400 file_not_found`. The file's id and name are never sent to the provider.
+- **Image edits.** `POST /v1/images/edits` edits images with a prompt, on models that support it. See [Images](/docs/api/images).
+- **Guardrails can't read images or PDFs.** Depending on its settings, a [guardrail](/docs/using/guardrails) rule refuses a request with one or lets it through unread.
+
 ## The output maximum
 
 Chat Completions and Responses accept an output maximum, `max_completion_tokens` and `max_output_tokens`, and don't require one. Messages requires `max_tokens`, as Anthropic's API does.
@@ -188,15 +212,25 @@ Without the header, Chat Completions and Responses take a session id from `metad
 The gateway tells the official SDKs which errors are worth retrying:
 
 - **Not worth retrying** carry `x-should-retry: false`, so the OpenAI and Anthropic SDKs don't repeat them: a budget that would be exceeded (`429 budget_exceeded`), unresolved costs blocking a budget (`unresolved_usage`), a model whose token ceilings are above your tokens-per-minute limit (`token_reservation_exceeds_limit`), a price that can't bound the cost (`price_unbounded`), and refusals of something the model or its routes can't do (`unsupported_capability`, `400` or `501`). Retrying these gets the same answer until someone changes the configuration.
-- **Worth retrying later**: rate limits and "jobs at once" limits (`429`), and a model whose routes are all cooling down after provider failures (`503`, with a `Retry-After` header).
+- **Worth retrying later**, with a `Retry-After` header where one is given: rate limits and "jobs at once" limits (`429`); a model whose routes are all cooling down after provider failures, or taken out of service for a while by an administrator (`503 model_temporarily_unavailable`); a workspace or key too busy to admit the request in time (`503 scope_busy`, `Retry-After: 2`); and a guardrail check of your input that couldn't finish (`503 guardrail_unavailable`, with `Retry-After`).
+- **[Guardrail](/docs/using/guardrails) refusals** by a rule name it in `error.guardrail` and aren't worth retrying unchanged. `guardrail_rate_limited`, and `guardrail_unavailable` on your input, are worth retrying after `Retry-After`. A `guardrail_unavailable` that withheld a response isn't: the response was generated and charged, and the error has `x-should-retry: false` and no `Retry-After`.
 
 Each retry your SDK makes is a new request, checked and counted on its own. A request that no route of the model could ever serve, such as a tool feature the provider doesn't support, is refused before anything is held against your budget.
 
 The gateway never retries on its own. If a model has several routes and its administrator allowed failover, a failed attempt can move to another route before any output is returned; never after a stream has started. `/v1/messages` returns errors in Anthropic's shape, without the gateway's error codes; the message says what happened. The full list is in [Errors and limits](/docs/api/errors-and-limits).
 
+### Connections
+
+- The gateway itself speaks HTTP/1.1 only: a client that opens an unencrypted connection to it with HTTP/2 is refused.
+- An idle keep-alive connection is closed after 2 minutes by default, and a connection that reads nothing of a response for a minute is closed. Keep your client's idle timeout shorter; the usual HTTP libraries already do.
+- When the gateway refuses a request while its body is still arriving (a wrong key on an upload, for example), it reads a little more of the body first, so your client gets the error instead of a reset connection.
+- A gateway server at its connection limit answers `503 too_many_connections` with `Retry-After: 1`.
+
 ## What isn't supported
 
-Each endpoint accepts a documented subset of the vendor's API. Fields outside it are refused with an error instead of being silently dropped. For example: images or audio inside Chat Completions and Responses requests, structured output, reasoning settings on OpenAI-style endpoints, `n` above 1, stored Responses (`store: true`, `previous_response_id`) and hosted or server tools. Responses works without stored state: you can send a response's `output` items back as the next request's `input`. On Messages, base64 images work only on Anthropic routes, and thinking settings take effect only there: other routes accept them and leave them out.
+Each endpoint accepts a documented subset of the vendor's API. Fields outside it are refused with an error instead of being silently dropped. For example: audio inside Chat Completions and Responses requests, structured output and reasoning settings on Chat Completions and Responses, `n` above 1, stored Responses (`store: true`, `previous_response_id`) and hosted or server tools. Responses works without stored state: you can send a response's `output` items back as the next request's `input`. On Messages, what each route does with thinking, structured output and caching is listed in [Claude Code](/docs/using/claude-code#what-works-where).
+
+Options the official SDKs document are accepted when sent as `null`, or at a default that is what the gateway does anyway (for example `store: false`, `logprobs: false`, `service_tier: "auto"`); they are never passed on. Any other value is refused. Every endpoint the official OpenAI and Anthropic SDKs cover is tested with them; see [SDK compatibility](/docs/api/sdk-compatibility).
 
 Numbers that must be whole, such as token maximums, must be sent as JSON integers: `200`, not `200.0` or `2e2`.
 

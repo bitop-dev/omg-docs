@@ -6,7 +6,7 @@ description: The API behind the dashboard, its credentials (browser sessions and
 Everything the Open Model Gateway dashboard does goes through the management API under `/api/v1`. It authenticates with **browser sessions** and, from v0.8.0, with **[admin API tokens](/docs/administration/admin-api-tokens)** for scripts. Inference API keys can never use it.
 
 <Callout title="Pre-1.0">
-  Routes may still change between releases before 1.0. From v0.10.0 the repository's OpenAPI document ([below](#openapi-documents)) describes every route and is checked against the running gateway, so check it against the release you run.
+  Routes may still change between releases before 1.0. The repository's OpenAPI document ([below](#openapi-documents)) describes every route and is checked against the gateway's handlers, so read the one for the release you run.
 </Callout>
 
 ## Credentials
@@ -20,7 +20,7 @@ A management request carries exactly one credential:
 
 From v0.8.0, a request with two `Authorization` headers, or with an `Authorization` header and the session cookie (even a malformed one), is refused with `401` before either is examined. There is no fallback from one to the other. Make sure no proxy in front of the dashboard adds an `Authorization` header.
 
-Some routes refuse every admin API token, whatever its scopes: workspace members, keys and other workspace-administration routes, admin token management, scheduled reports, provider cost reconciliation, route history and change previews, SSO group-mapping previews, access requests and the hold review queue of a workspace.
+Some routes refuse every admin API token, whatever its scopes, and need a Platform Admin's (or the person's own) browser session: adding and removing workspace members (a token with `platform:read` can list them), keys and other workspace-administration routes, changes to a workspace's own guardrail rules (a token with `platform:read` can read them), admin token management, scheduled reports, provider cost reconciliation, route history, change previews, applying and restoring a route change and bulk route changes, SSO group-mapping previews, access requests, workspace templates, access reviews and their schedules, the resolution of unknown costs in bulk, and the hold review queue of a workspace.
 
 ## Conventions
 
@@ -55,12 +55,12 @@ Platform Admins and Auditors still see personal workspaces' totals in platform r
 
 ## OpenAPI documents
 
-From v0.10.0 the repository carries drift-checked OpenAPI 3.1 documents:
+The gateway's repository carries two OpenAPI 3.1 documents, generated from the gateway's route policy and checked against its real handlers and the official SDKs in CI. They live in the repository; the gateway doesn't serve them. For v0.22.0:
 
-- [`docs/openapi/management.openapi.json`](https://github.com/bitop-dev/open-model-gateway/blob/v0.10.0/docs/openapi/management.openapi.json): every management route (251 operations), including each route's access policy and admin API token scope, generated from the gateway's route policy and checked against the real handlers.
-- [`docs/openapi/inference.openapi.json`](https://github.com/bitop-dev/open-model-gateway/blob/v0.10.0/docs/openapi/inference.openapi.json): the supported inference API (27 operations).
+- [`docs/openapi/management.openapi.json`](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/openapi/management.openapi.json): every management route (295 operations), including each route's access policy and the admin API token scope it needs, or that it refuses tokens.
+- [`docs/openapi/inference.openapi.json`](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/openapi/inference.openapi.json): the supported inference API (29 operations).
 
-Rules JSON Schema can't express are described in each operation and in `x-omg-*` extensions, which code generators ignore; the extensions are listed in the documents' READMEs beside them. For example, `x-omg-integer-encoding: "json-integer-literal"` records that integers must be JSON integer literals, which ordinary schema validators don't check.
+Rules JSON Schema can't express are described in each operation and in `x-omg-*` extensions, which code generators ignore; the extensions are listed in the READMEs beside the documents. For example, `x-omg-integer-encoding: "json-integer-literal"` records that integers must be JSON integer literals, which ordinary schema validators don't check. Use the document of the release you run: each one's `info.version` names it.
 
 ## Areas
 
@@ -72,19 +72,71 @@ Rules JSON Schema can't express are described in each operation and in `x-omg-*`
 | Admin API tokens | `/platform/admin-tokens` (browser sessions only) | [Admin API tokens](/docs/administration/admin-api-tokens) |
 | Legal holds | `/platform/legal-holds`, `…/{id}/release` | [Data controls](/docs/administration/data-controls#legal-holds) |
 | Workspaces | `/platform/workspaces`, `…/discoverable`, `/workspaces/{ws}`, `…/members`, `…/member-candidates`, `…/invitations`, `…/service-accounts`, `/invitations/accept` | [Teams and Projects](/docs/administration/teams-and-projects), [Workspace settings](/docs/using/workspace-settings) |
-| Access requests | `/access-request-targets`, `/me/access-requests`, `/workspaces/{ws}/access-requests`, `/platform/access-requests` | [Teams and Projects](/docs/administration/teams-and-projects#access-requests) |
+| Access requests | `/access-request-targets`, `/me/access-requests`, `/workspaces/{ws}/access-requests`, `/platform/access-requests` | [Teams and Projects](/docs/administration/teams-and-projects#access-requests), [Joining a workspace](/docs/using/joining-a-workspace) |
+| Workspace templates | `/platform/workspace-templates`, `…/{id}/versions`, `…/versions/{version}/review`, `…/publish`, `…/retire`, `…/{id}/apply` (browser sessions only) | [Workspace templates](/docs/administration/workspace-templates) |
+| Access reviews | `/platform/access-reviews`, `…/{id}/items`, `…/{id}/export`, `…/{id}/close`, `/platform/access-review-schedules`, `/me/access-reviews` (browser sessions only) | [Access reviews](/docs/administration/access-reviews), [Review access](/docs/using/review-access) |
+| Guardrails | `/platform/guardrails/detectors`, `/platform/workspace-types/{kind}/guardrails`, `/platform/workspaces/{ws}/guardrails`, `/workspaces/{ws}/guardrails` | [Guardrails](/docs/administration/guardrails), [Guardrails for users](/docs/using/guardrails) |
 | Keys | `/workspaces/{ws}/keys`, `…/keys/{key}/rotate`, `…/stats`, `…/access`, `…/key-safety`, `…/key-issuance`, `/platform/key-safety` | [API keys](/docs/using/api-keys), [Key safety](/docs/administration/key-safety) |
-| Models | `/platform/providers`, `/platform/models`, `/platform/deployments`, `…/configuration/history`, `…/configuration/preview`, `/platform/model-setup`, `…/routing`, `…/prices`, `…/price-suggestion` | [Connections](/docs/administration/connections), [Models and routes](/docs/administration/models-and-routes), [Pricing](/docs/administration/pricing) |
+| Models | `/platform/providers`, `…/{id}/drain`, `/platform/models`, `/platform/deployments`, `…/drain`, `…/batch-scheduling`, `…/configuration/history`, `…/configuration/preview`, `…/configuration/apply`, `…/configuration/restore-preview`, `/platform/deployment-bulk-operations`, `/platform/model-setup`, `…/routing`, `…/prices`, `…/price-suggestion` | [Connections](/docs/administration/connections), [Models and routes](/docs/administration/models-and-routes), [Pricing](/docs/administration/pricing), [Batch scheduling](/docs/administration/batch-scheduling) |
 | Catalogs | `/platform/catalogs`, `/platform/catalog-defaults`, `/platform/workspaces/{ws}/catalogs`, `/workspaces/{ws}/models`, `…/catalog` | [Catalogs](/docs/administration/catalogs) |
 | Limits | `/platform/workspace-types/{kind}/policy`, `/platform/workspaces/{ws}/policy`, `/workspaces/{ws}/policy`, `…/keys/{key}/policy` (`/platform/installation/policy` returns `410 reason:"installation_limits_removed"` from v0.4.0) | [Limits and budgets](/docs/administration/limits-and-budgets) |
 | Activity | `/workspaces/{ws}/requests`, `…/generations`, `…/sessions`, `…/logs/metrics`, `/platform/logs/…` | [Logs](/docs/using/logs) |
 | Costs | `…/cost-report`, `…/costs`, `…/usage-export`, `…/usage/overview`, `…/usage/explore`, `…/usage/storage`, `…/holds`, `/platform/cost-centers` | [Usage and costs](/docs/using/usage-and-costs), [Usage, logs and cost centers](/docs/administration/usage-logs-and-cost-centers) |
 | Scheduled reports | `/platform/report-schedules`, `/workspaces/{ws}/report-schedules`, `…/runs`, `…/runs/{run}/csv` (browser sessions only) | [Scheduled reports](/docs/administration/usage-logs-and-cost-centers#scheduled-reports) |
-| Reconciliation | `POST /workspaces/{ws}/costs/{execution}/reconcile`; `/platform/provider-cost-imports`, `/platform/provider-cost-mappings`, `/platform/provider-reconciliations` (browser sessions only) | [Pricing](/docs/administration/pricing#cost-evidence-and-reconciliation), [Provider reconciliation](/docs/administration/usage-logs-and-cost-centers#provider-reconciliation) |
+| Reconciliation | `POST /workspaces/{ws}/costs/{execution}/reconcile`, `…/realtime-responses/{sequence}/reconcile`, `…/realtime-session/reconcile`; `/platform/reservations/resolve-free-price`, `/platform/reservations/resolve-batch-envelopes`, `/platform/provider-cost-imports`, `/platform/provider-cost-mappings`, `/platform/provider-reconciliations` (browser sessions only, except the request and realtime reconciliations) | [Pricing](/docs/administration/pricing#cost-evidence-and-reconciliation), [Provider reconciliation](/docs/administration/usage-logs-and-cost-centers#provider-reconciliation) |
 | Files and batches | `/workspaces/{ws}/files`, `/workspaces/{ws}/batches`, `/platform/batches` | [Files](/docs/using/files), [Batches](/docs/using/batches) |
 | Alerts | `/platform/alerts/…`, `/platform/alerts/webhooks`, `/workspaces/{ws}/alerts/…` | [Alerts](/docs/administration/alerts) |
 | Settings | `/platform/settings/general`, `…/general/logo`, `…/privacy`, `…/email`, `…/storage`, `…/audit-export`, `…/sign-in` | [Settings](/docs/administration/settings) |
 | Audit | `/platform/audit`, `/workspaces/{ws}/audit` | [Audit log](/docs/administration/audit-log) |
+
+## Added in v0.11.0 to v0.22.0
+
+All under `/api/v1`. Unless a row says otherwise, Platform Admins write and Platform Auditors read.
+
+### Route changes (v0.11.0)
+
+- `POST /platform/deployments/{id}/configuration/apply` takes `{enabled, expected_revision, restore_of?}` and writes only at the revision you previewed: a route that changed since is `409 reason:"revision_conflict"` and nothing is written. The dashboard's route review applies through it.
+- `POST /platform/deployments/{id}/configuration/restore-preview` `{change_id}` previews putting back a route's earlier configuration; applying it records a new, linked change.
+- `POST /platform/deployment-bulk-operations` disables 1 to 50 chosen routes in one operation, each at its reviewed revision, with an `idempotency_key` and a per-route outcome (`committed`, `unchanged`, `conflict`, `refused`, `unattempted`). `GET /platform/deployment-bulk-operations/{idempotency_key}` reads, or completes, an interrupted one.
+- These need a Platform Admin's browser session.
+
+### Access requests for models (v0.12.0)
+
+`POST /me/access-requests` also takes a `model_id`: a member of a Team or Project asks for a model from the workspace's catalogs. Only that workspace's owners and admins decide it, at `/workspaces/{ws}/access-requests/{id}/approve` or `/deny`; the platform routes list it but refuse to decide it (`403`). At most 5 pending model requests per person and workspace, and 100 per workspace (`409 reason:"model_request_queue_full"`). `GET /me/notifications` also lists access request events and, from v0.14.0, access review reminders, each with a `source`.
+
+### Workspace templates (v0.13.0)
+
+`/platform/workspace-templates`: create a template, add versions, review a version (another Platform Admin than its author), publish and retire it, and `POST …/{id}/apply` to create a Team or Project from the published version, with an `idempotency_key`. Anything that no longer fits refuses the whole application with a `409 template_…` reason. Browser sessions only. See [Workspace templates](/docs/administration/workspace-templates).
+
+### Access reviews (v0.14.0, v0.15.0, v0.20.0)
+
+- `/platform/access-reviews`: start a review of Team and Project memberships, Team and Project keys and Admin and Auditor roles; read its items, assign an item's reviewer, export it as CSV (`…/{id}/export`) and close it.
+- `/platform/access-review-schedules` (v0.20.0): reviews that start on a monthly, quarterly or yearly calendar; change, pause, resume or delete one with `PATCH` and `DELETE`.
+- `GET /me/access-reviews` lists what you're asked to review; `POST /me/access-reviews/{item}/decision` keeps, removes or flags an item. A removal applies at once.
+- Browser sessions only. See [Access reviews](/docs/administration/access-reviews) and [Review access](/docs/using/review-access).
+
+### Guardrails (v0.20.0, v0.21.0)
+
+| Route | Who |
+|---|---|
+| `GET /platform/guardrails/detectors` | Admin, Auditor: each detector, where it sends text and what it accepts. |
+| `GET`/`PUT /platform/workspace-types/{kind}/guardrails` | The default rules of each workspace kind. |
+| `GET`/`PUT`/`DELETE /platform/workspaces/{ws}/guardrails` | A workspace's platform override (a personal workspace's too), which replaces the default; `DELETE` restores the default. The answer includes this month's decision counts. |
+| `GET`/`PUT /workspaces/{ws}/guardrails` | The workspace's own rules, which can only tighten the platform's. `PUT`: owners and admins of a Team or Project, or a personal workspace's owner, browser sessions only. `GET`: members too. |
+
+A `PUT` replaces the whole layer and must name the layer it was built from in `expected`; if someone changed it since, the answer is `409 reason:"guardrail_layer_changed"`. See [Guardrails](/docs/administration/guardrails).
+
+### Drains, probes and route options (v0.20.0 to v0.22.0)
+
+- `PUT /platform/deployments/{deployment}/drain` and `PUT /platform/providers/{id}/drain` take `{reason, until}` (`until` may be `null`) and take a route, or every route of a connection, out of new requests without disabling it; `DELETE` ends the drain. Admin tokens need `catalog:write`.
+- `GET /platform/deployments/{deployment}/routing` reports the route's circuit (`closed`, `open` or `half_open`), how long it cools down, and whether a request is testing it.
+- Routes take `image_input` (v0.20.0) and `document_input` (v0.21.0) on create and `PATCH`, and video options (`video: {seconds, sizes}`, v0.20.0; there is no dashboard form for them).
+- `PUT /platform/deployments/{deployment}/batch-scheduling` can name a bearer token or a username and password, as `env:` references, for a server metrics address behind an authenticating proxy (v0.22.0). The secret is never returned.
+
+### Unknown costs (v0.18.0, v0.20.0)
+
+- `POST /platform/reservations/resolve-free-price` and `POST /platform/reservations/resolve-batch-envelopes` preview, then apply with a reason, the zero-cost settlement of eligible unknown costs: those on an entirely free price, and the unused envelope of a finished gateway-run batch. Browser sessions only.
+- `POST /workspaces/{ws}/costs/{execution}/realtime-responses/{sequence}/reconcile` and `…/realtime-session/reconcile` settle a finished realtime session's unknown responses from evidence.
 
 ## Added in v0.7.0 to v0.10.0
 
@@ -103,7 +155,7 @@ Scopes are `platform:read`, `catalog:write`, `access:write`, `governance:write` 
 ### Workspaces, access and keys (v0.9.0)
 
 - `PUT /platform/workspaces/{ws}/discoverable` (Admin): `{discoverable: true|false}` for a Team or Project.
-- `GET /access-request-targets` lists discoverable workspaces you aren't in. `POST /me/access-requests` takes `{workspace_id, idempotency_key, reason?}` (reason up to 1,000 characters); `…/{id}/withdraw` withdraws one. Owners and admins approve or deny at `/workspaces/{ws}/access-requests/{id}/approve` or `/deny`, Platform Admins at `/platform/access-requests/{id}/…`. Too many requests: `429` with `reason:"access_request_rate_limited"` and `Retry-After`.
+- `GET /access-request-targets` lists discoverable workspaces you aren't in. `POST /me/access-requests` takes `{workspace_id, idempotency_key, reason?}` (reason up to 1,000 characters; from v0.12.0 also `model_id`); `…/{id}/withdraw` withdraws one. Owners and admins approve or deny at `/workspaces/{ws}/access-requests/{id}/approve` or `/deny`, Platform Admins at `/platform/access-requests/{id}/…`. Too many requests: `429` with `reason:"access_request_rate_limited"` and `Retry-After`.
 - `GET /workspaces/{ws}/key-issuance` reports your key issuance in the last 24 hours (and the workspace's, for its admins). Creating or rotating a key past a limit answers `429` with `reason:"key_issuance_limit_exceeded"` and `Retry-After`. Policy bodies gain `key_issuances_per_holder` and `key_issuances_per_workspace`.
 
 ### Group mappings and routes (v0.9.0)
@@ -163,7 +215,7 @@ All under `/api/v1`.
 - `GET /platform/models` also takes `not_in_catalog=<catalog id>` and `not_direct_in=<workspace id>`, to leave out models already in a catalog or assigned to a workspace.
 - Audit rows name their actor, workspace and target (`actor_name`, `workspace_name`, `target_name`), and key rows their holder (`issued_to_name`), so the dashboard needn't load every user or workspace.
 
-The complete route list, with bodies and responses, is in the [OpenAPI document](#openapi-documents) and the repository's [`docs/management-api.md`](https://github.com/bitop-dev/open-model-gateway/blob/v0.10.0/docs/management-api.md) and [`docs/governance-api.md`](https://github.com/bitop-dev/open-model-gateway/blob/v0.10.0/docs/governance-api.md).
+The complete route list, with bodies and responses, is in the [OpenAPI document](#openapi-documents) and the repository's [`docs/management-api.md`](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/management-api.md) and [`docs/governance-api.md`](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/governance-api.md).
 
 ## SCIM
 

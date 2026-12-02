@@ -18,65 +18,125 @@ x-api-key: omg_...
 }
 ```
 
-Messages is served by text models that include the Messages protocol. Point the Anthropic SDK, or Claude Code, at the gateway's address without `/v1` (the SDK adds `/v1/messages`); it sends the right version header. When inference has its own host, the key and model pages show the exact Anthropic base to use. `/v1/messages?beta=true`, as Claude Code sends, is the same endpoint.
+Messages is served by text models that include the Messages protocol. Point the Anthropic SDK, or [Claude Code](/docs/using/claude-code), at the gateway's address without `/v1` (the SDK adds `/v1/messages`); it sends the right version header. When inference has its own host, the key and model pages show the exact Anthropic base to use. `/v1/messages?beta=true`, as Claude Code sends, is the same endpoint. To count a request's input tokens without running it, use [Count tokens](/docs/api/count-tokens).
 
 | Route on | How it's served |
 |---|---|
 | Anthropic | Natively: the request's validated blocks, signatures and supported options are passed through. |
 | Amazon Bedrock | Through Converse. |
-| OpenAI, OpenRouter, OpenAI-compatible, vLLM, SGLang, Ollama | From v0.9.0, translated to Chat Completions. Anthropic-only options are checked, then dropped or refused (below). |
+| OpenAI, OpenRouter, OpenAI-compatible, vLLM, SGLang, Ollama | Translated to Chat Completions. Anthropic-only options are checked, then mapped, dropped or refused (below). |
+
+Every field of the Anthropic SDKs' `messages` namespace has a checked outcome, tested through the official TypeScript and Python SDKs ([SDK compatibility](/docs/api/sdk-compatibility)).
 
 ## Headers
 
-- `anthropic-version` must be exactly `2023-06-01`, sent once.
+- `anthropic-version`: exactly one, `2023-06-01` or `2026-10-21` (the version current Anthropic SDKs send). Under `2026-10-21`, `temperature`, `top_p` and `top_k` are refused with `400` naming the field and the version, even at their default or `null`; keep such requests on `2023-06-01`. Both versions mean the same to the gateway otherwise, and native Anthropic routes send `2023-06-01` upstream.
 - Authenticate with `x-api-key` **or** `Authorization: Bearer`, not both.
-- `anthropic-beta`: from v0.9.0, beta names are accepted, and forwarded unchanged on Anthropic routes only (never to other providers). Names starting with `context-1m-`, `code-execution-`, `web-search-`, `web-fetch-`, `computer-use-`, `files-api-` or `mcp-client-` are refused with `400` and Anthropic's own message, `Unexpected value(s) … for the anthropic-beta header`, so Claude Code retries without them. At most 16 header values and 32 names. Accepting a beta name doesn't enable any field this page refuses. Before v0.9.0 every beta header was refused.
+- `anthropic-beta`: beta names are accepted, and forwarded unchanged on Anthropic routes only (never to other providers); the gateway never adds one. Names starting with `context-1m-`, `code-execution-`, `web-search-`, `web-fetch-`, `computer-use-`, `files-api-` or `mcp-client-` are refused with `400` and Anthropic's own message, `Unexpected value(s) … for the anthropic-beta header`, so Claude Code retries without them. At most 16 header values and 32 names. Accepting a beta name doesn't enable a field this page refuses.
+- `anthropic-workspace-id` and `anthropic-user-profile-id` (what the SDKs send for their `workspace_id` and `user_profile_id` options) are refused with `400` naming the header: the workspace is always the key's, and the upstream credential is the route's.
 
 To stop Claude Code sending experimental betas at all, set `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1` where Claude Code runs.
 
 ## Request fields
 
-| Field | Anthropic | Other providers |
-|---|---|---|
-| `model`, `messages` | Required. Text, tool use and tool results; order kept. | Required. Text is joined per message. |
-| `max_tokens` | Required, positive. | Required. |
-| `system` | A string or text blocks, kept as sent. | Kept as text. |
-| `temperature` (0 to 1), `top_p` (0 to 1), `stop_sequences` | Supported. | Mapped. |
-| `top_k` | Supported. | Refused (`400`). |
-| `stream` | Supported (below). | Supported. |
-| `tools`, `tool_choice` | `auto`, `none`, `any` or a named tool. | Within each provider's limits. |
-| `tool_result` without `content` | Read as empty text (from v0.7.2). | The same. |
-| `tool_result.is_error` | Kept as sent (from v0.9.0). | `false` accepted; `true` is `501`. |
-| `metadata.user_id` | A [Logs label](/docs/using/calling-the-api#label-sessions-and-apps-for-logs) only, up to 256 characters; never forwarded. | The same. |
-| `cache_control` on system, message, tool and tool-result blocks; `ttl` `5m` or `1h` | Forwarded, if the price covers it ([below](#prompt-caching)). | Checked, then dropped. |
-| `thinking` (`adaptive`, `enabled` with `budget_tokens`, `disabled`) | Forwarded. `budget_tokens` must be at least 1,024 and below `max_tokens`. | Checked, then dropped. |
-| Earlier `thinking` and `redacted_thinking` blocks | Kept exactly, with their signatures. | Removed. |
-| `output_config.effort`, `output_config.task_budget`, `context_management.edits`, tool `defer_loading` | Forwarded. | Checked, then dropped. |
-| Images, in messages or tool results | Base64 PNG, JPEG, GIF or WebP, up to 5 MiB each decoded and 20 per request (within the 2 MiB request body). URL sources are refused. | Refused (`400`). |
+"Translated" below means the OpenAI, OpenRouter and self-hosted routes. Errors are `400` naming the field.
 
-From v0.9.0, refused on every route: structured output (`output_config.format`), `strict` on tools, server tools such as web search or code execution (their extra charges aren't priced), `tool_choice.disable_parallel_tool_use`, and unknown fields, including nested ones and unknown fields set to `null`. Errors name the field. Before v0.9.0, thinking, images, cache settings and tool results marked as errors were refused everywhere.
+| Field | Anthropic | Bedrock | Translated |
+|---|---|---|---|
+| `model`, `messages`, `max_tokens` (required, positive), `stream` | Supported. | Supported. | Supported. |
+| `system` (a string or text blocks) | Kept as sent. | Kept as text. | Kept as text. |
+| A `system` message inside `messages` ([below](#system-messages-inside-the-conversation)) | Forwarded in place. | Added to the system prompt, in order. | Sent in place as a Chat `system` message. |
+| `temperature`, `top_p` (0 to 1), `stop_sequences` | Supported (`2023-06-01` only for the first two). | Mapped. | Mapped. |
+| `top_k` | Supported (`2023-06-01` only). | Refused. | Refused. |
+| `tools`, `tool_choice` (`auto`, `none`, `any`, a named tool) | Supported. | Supported, within Converse's rules. | Supported, within each provider's rules. |
+| `tool_choice.disable_parallel_tool_use` | `false` (the default) is taken as leaving it out; `true` is refused. | The same. | The same. |
+| `tool_result` without `content` | Read as empty text. | The same. | The same. |
+| `tool_result.is_error` | Kept as sent. | `true` becomes Converse's error status. | `true` prefixes the result text with `[tool_error]` and a newline. |
+| `metadata.user_id` | A [Logs label](/docs/using/calling-the-api#label-sessions-and-apps-for-logs) only, up to 256 characters; never forwarded. | The same. | The same. |
+| `cache_control` on blocks and tools, and a top-level `cache_control`; `ttl` `5m` or `1h` | Forwarded, if the price covers it ([below](#prompt-caching)). | Refused. | Checked, then dropped. |
+| `thinking`: `adaptive`, `enabled` with `budget_tokens`, `disabled`, or `between_tools` | Forwarded. `budget_tokens` must be at least 1,024 and below `max_tokens`. | Refused. | OpenAI: checked, then dropped. OpenRouter: its `reasoning` setting. Self-hosted: checked, then dropped. `between_tools` counts as `disabled`. |
+| `output_config.effort` | Forwarded. | Checked, then dropped. | OpenAI: `reasoning_effort`. OpenRouter: `reasoning.effort`. Self-hosted: checked, then dropped. |
+| Earlier `thinking` and `redacted_thinking` blocks | Kept exactly, with their signatures. A `thinking` block without a signature (or with an empty one) is refused. | Refused. | Removed. |
+| `output_config.format` (structured output) | Forwarded. | Sent as Converse's text format; Bedrock decides per model. | OpenAI and OpenRouter: a strict JSON schema `response_format`. Self-hosted: refused. |
+| Tool `strict` | Forwarded. | `true` is sent; Bedrock decides per model. | OpenAI and OpenRouter: sent. Self-hosted: refused. |
+| `output_config.task_budget` | Forwarded. | Checked, then dropped. | Checked, then dropped. |
+| `context_management.edits`, tool `defer_loading` | Forwarded. | Refused. | Checked, then dropped. |
+| Images in messages or tool results ([below](#images)) | Forwarded. | User turns and tool results, on routes that allow images. | User turns, on routes that allow images; an image in a tool result is refused. |
+| Server tools (web search, code execution) and their history | Refused: their extra charges aren't priced. | Refused. | Refused. |
 
-### Prompt caching
+On OpenRouter, structured output or a `strict: true` tool also asks OpenRouter to use only providers that support every parameter sent. If none does, the request is refused with `400`. Neither the gateway nor any route checks the model's output against your schema.
 
-On Anthropic routes, a request with `cache_control` hints needs its route's price to state **cache read tokens** and the cache write for each time-to-live it asks for (5 minutes by default, or 1 hour). Otherwise it's refused with `400` naming `cache_control`, before anything is held or sent, even without a budget. Ask an administrator to publish such a price ([Pricing](/docs/administration/pricing#prompt-caching-on-anthropic-routes)). Batch lines with cache hints run gateway-side rather than as a native Message Batch.
+### Options taken as leaving them out
+
+Some options the Anthropic SDKs document are accepted only at a value that asks for nothing, and are never forwarded: `container`, `diagnostics`, `inference_geo` and `speed` as `null`; `service_tier: "auto"` and `speed: "standard"`. The same holds for the nullable block fields sent as `null` (`cache_control`, a text block's `citations`, an image's `transformations`, `toolset_name`, a tool's `type` and `eager_input_streaming`, `thinking.display`) and for `output_config.effort` or `.format` as `null`. A native Anthropic route receives a block or tool as sent, its `null` included. Any other value of these options is refused, naming the field.
+
+Unknown fields, including nested ones and unknown fields set to `null`, are refused, naming the field.
+
+## System messages inside the conversation
+
+From v0.22.0 a `role: "system"` message may appear inside `messages`, as Claude Code sends one on every request. It is accepted on `/v1/messages`, [Count tokens](/docs/api/count-tokens) and Message Batches lines when it:
+
+- isn't the first message;
+- directly follows a `user` message;
+- is the last message, or is followed by an `assistant` message.
+
+Its content is a non-empty string, or 1 to 256 text blocks, each with an optional `cache_control`. Anything else is refused: a misplaced message with `400 messages.role`, other block types with `400 messages.content.type`.
+
+| Route on | What happens |
+|---|---|
+| Anthropic | Forwarded in place. |
+| OpenAI, OpenRouter, self-hosted | Sent in place as a Chat `system` message; a cache hint on it is dropped. A server whose chat template needs the system message first answers with its own error. |
+| Amazon Bedrock | Converse has no system turn: the text is added to the system prompt, after any earlier system text. A cache hint on it is refused with `400 cache_control`. |
+
+Guardrail rules read it as system text, and the gateway's token estimate counts it.
+
+### Beta parts
+
+Three parts of such a message belong to Anthropic betas. Each is accepted only on a native Anthropic route, and only when the request's `anthropic-beta` carries its beta:
+
+| Part | Beta |
+|---|---|
+| A per-message effort: `{"role": "system", "content": [], "output_config": {"effort": "high"}}` (`low`, `medium`, `high`, `xhigh` or `max`) | `mid-conversation-output-config-2026-07-01` |
+| A turn-scoped message: `clear_at` `never` or `next_user_message` | `mid-conversation-system-clear-at-2026-08-21` |
+| Tool changes by reference: `tool_addition` and `tool_removal` blocks naming a tool declared in `tools` | `mid-conversation-tool-changes-2026-07-01` |
+
+Without its beta, on any other route and in Message Batches lines (which carry no beta header), each is refused with `400` naming the part. Tools added by value (`tool_definition`) and MCP references are refused.
+
+## Prompt caching
+
+On Anthropic routes, a request with cache hints (on blocks, tools or the top-level `cache_control`) needs its route's price to state **cache read tokens** and the cache write for each time-to-live it asks for (5 minutes by default, or 1 hour). Otherwise it's refused with `400` naming `cache_control`, before anything is held or sent, even without a budget. Ask an administrator to publish such a price ([Pricing](/docs/administration/pricing#prompt-caching-on-anthropic-routes)). Batch lines with cache hints run gateway-side rather than as a native Message Batch.
 
 The gateway always accounts for prompt caching when the provider reports it.
 
+## Images
+
+Base64 PNG, JPEG, GIF or WebP image blocks, up to 5 MiB each decoded and 20 per request; the bytes must match the declared type. URL sources are refused: neither the gateway nor the provider fetches a caller's URL.
+
+- **Anthropic** routes take images in any turn and in tool results, with no setting needed.
+- **Other routes** take them only when an administrator has allowed image input on the route. Translated routes take them in user turns only; Bedrock also in tool results. Anthropic and Bedrock each have their own limits (for example Bedrock's 3.75 MB per image), checked before anything is held.
+- A request with images may be larger than 2 MiB: up to 20 MiB unless the operator changed it, with at most 2 MiB outside the images' base64. It must send `Content-Length` and keep arriving steadily. While the gateway is busy with other large bodies it answers `503` with `Retry-After: 1`; see [Errors and limits](/docs/api/errors-and-limits#large-request-bodies).
+
+Guardrail rules can't read images: a blocking rule refuses a request with an image unless it is set to let such content through ([Guardrails](/docs/using/guardrails)).
+
 ## Streaming
 
-`"stream": true` works with the SDK's stream helpers. Text streams as it is generated (from v0.5.0):
+`"stream": true` works with the SDK's stream helpers. Text streams as it is generated:
 
 1. `message_start` is sent as soon as the upstream stream opens, before any usage is known. Its `usage` is the placeholder `{"input_tokens": 0}`.
-2. Text is sent as `text_delta` events as it arrives. On Anthropic routes, thinking blocks and their signatures stream too (from v0.9.0).
-3. Tool calls are sent whole, as `tool_use` blocks, after the text.
+2. Text is sent as `text_delta` events as it arrives. On Anthropic routes, thinking blocks and their signatures stream too. On OpenRouter and self-hosted reasoning servers, the model's reasoning streams as `thinking` blocks without a signature, when the request asks for thinking and doesn't set `display: "omitted"`.
+3. Tool calls are sent whole, as `tool_use` blocks, after the text (on Anthropic routes, in the order the provider sends them).
 4. `message_delta` carries the observed usage: input tokens, cache counts and output tokens. The Anthropic SDKs apply it. `message_stop` follows.
 
-Read usage from `message_delta`, not `message_start`: a client that reads only `message_start` sees 0 input tokens. If the provider never reports input tokens, the placeholder 0 is all a client gets; the gateway itself records the count as unknown, not zero. Other counts that weren't reported are left out. The output is limited to 16 MiB (4 MiB before v0.9.0), and an error before completion sends only an `error` event.
+Read usage from `message_delta`, not `message_start`: a client that reads only `message_start` sees 0 input tokens. If the provider never reports input tokens, the placeholder 0 is all a client gets; the gateway itself records the count as unknown, not zero. Other counts that weren't reported are left out. The output is limited to 16 MiB. An error after the stream started ends it with one `error` event and no `message_stop`; it is never retried or failed over.
+
+Claude Code sends unsigned thinking blocks back in later requests. Translated routes remove them. An Anthropic route can't forward a thinking block without its signature, so such a request is refused with `400 thinking` before anything is held.
 
 ## Stop reasons
 
-From v0.7.1, Anthropic's `refusal` and `model_context_window_exceeded` stop reasons are passed through as they are, in JSON and streams, even for an empty refusal. The same response on Chat Completions reads `content_filter` and `length`.
+Anthropic's `refusal` and `model_context_window_exceeded` stop reasons are passed through as they are, in JSON and streams, even for an empty refusal. The same response on Chat Completions reads `content_filter` and `length`.
+
+On OpenAI and OpenRouter routes, a model that declines a structured-output request ends with `stop_reason: "refusal"` and no content. The refusal text is not returned.
 
 ## Amazon Bedrock
 
-On Bedrock routes the request goes through Converse: system messages only at the start, no assistant prefill, function tools with object schemas (no strict mode), and `tool_choice: none` is refused. Tool results are passed as text exactly as sent. From v0.7.2, a request Bedrock or Anthropic would always reject is refused before it takes a budget hold.
+On Bedrock routes the request goes through Converse: no assistant prefill, function tools with object schemas, and `tool_choice: none` is refused. Thinking, cache hints, context management and deferred tool loading are refused with `400` before anything is held, also when streaming. Reasoning that a model produces by default is counted as output and not returned. Claude Code sends thinking controls and cache hints by default, so it needs an Anthropic, OpenAI-style or self-hosted route; see [Claude Code](/docs/using/claude-code). A request Bedrock would always reject is refused before it takes a budget hold.

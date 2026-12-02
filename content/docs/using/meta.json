@@ -9,6 +9,7 @@
     "calling-the-api",
     "claude-code",
     "models",
+    "guardrails",
     "---Seeing what happened---",
     "logs",
     "usage-and-costs",
@@ -21,6 +22,7 @@
     "---Your workspace---",
     "workspace-settings",
     "joining-a-workspace",
+    "review-access",
     "your-profile"
   ]
 }

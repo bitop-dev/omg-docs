@@ -9,11 +9,11 @@ description: Map identity-provider groups to platform roles and to Team or Proje
 
 ## Create a mapping
 
-**Create SSO group mapping** asks for:
+**Create mapping** opens **Create SSO group mapping**, which asks for:
 
 | Field | Meaning |
 |---|---|
-| **OIDC issuer** | Your identity provider's issuer, as configured on the server. From v0.10.0 it can't contain whitespace or control characters; an existing mapping whose issuer does can't be updated until you correct it, but can still be deleted. |
+| **OIDC issuer** | Your identity provider's issuer, as configured on the server. It can't contain whitespace or control characters; an existing mapping whose issuer does can't be updated until you correct it, but can still be deleted. |
 | **Verified group-claim value** | The group exactly as it appears in the token's groups claim, for example `ai-gateway-users`. |
 | **Mapping target** | **Platform role** or **Team or Project membership**. |
 | **Platform role** | For a platform target: Platform user, Platform auditor or Platform admin. |
@@ -35,6 +35,7 @@ Example mappings for Example University:
 - **Missing or malformed claims fail safe.** An empty list (`[]`) is a valid "no groups". A missing or malformed claim refuses the sign-in without removing anything.
 - **Editing or deleting a mapping** removes the grants it made, at once, even if the new definition would give them back. Removing a Team or Project membership this way also revokes the person's keys there, for good. New grants from a changed mapping arrive when people next sign in (or at the next SCIM change to that group).
 - The last Platform Admin's grant is protected: a change that would remove it is refused.
+- **In an [access review](/docs/administration/access-reviews)**, access that comes from a group can't be removed in the gateway: reviewers **Flag for identity provider**, and the access stays until the person leaves the group there.
 
 ## Review changes
 

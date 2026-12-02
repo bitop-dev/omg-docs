@@ -1,6 +1,6 @@
 ---
 title: Chat Completions
-description: POST /v1/chat/completions, the supported subset of OpenAI's Chat Completions API, streaming and per-provider notes.
+description: POST /v1/chat/completions, the supported subset of OpenAI's Chat Completions API, with images, stored files, streaming and per-provider notes.
 ---
 
 ```http
@@ -19,40 +19,91 @@ POST /v1/chat/completions
 }
 ```
 
+Every field the official OpenAI SDKs document has a checked outcome, tested through the Node and Python SDKs ([SDK compatibility](/docs/api/sdk-compatibility)).
+
 ## Request fields
 
 | Field | Supported |
 |---|---|
 | `model` | Required: a gateway model name. |
-| `messages` | Required. Roles `system`, `developer`, `user`, `assistant` and `tool`. `content` is a **string**: content-part arrays (images, audio, files) are refused. Assistant `tool_calls` and tool `tool_call_id` are supported. From v0.7.2 an assistant message may carry `refusal: null`, which means no refusal and isn't forwarded; any other `refusal` is refused. |
-| `max_completion_tokens` | The output maximum, no higher than the model's output ceiling. From v0.7.1 it's optional, also on a priced model and when streaming: without it, the gateway holds and sends the output ceiling of the price pinned at admission. |
-| `max_tokens` | From v0.3.2, accepted as an alias of `max_completion_tokens`. If you send both, they must be equal; different values, or 0, are refused with `400 invalid_request_error`. |
-| `temperature` | Supported (Anthropic: 0 to 1). |
-| `stream`, `stream_options.include_usage` | Supported. From v0.7.2, `stream` omitted or `null` means not streaming. |
-| `tools`, `tool_choice` | Function tools only. From v0.7.2 a function may leave out `parameters`, meaning it takes no arguments; an explicit `null` is still refused. `tools: null` is refused. |
+| `messages` | Required. Roles `system`, `developer`, `user`, `assistant` and `tool`. `content` is a string or an array of `text` parts, which are joined into one text. On user messages, also [images](#images) and [stored files](#stored-files). Assistant `tool_calls` and tool `tool_call_id` are supported. An assistant message may carry `refusal`, `audio` and `function_call` only as `null`. |
+| `max_completion_tokens` | The output maximum, no higher than the model's output ceiling. Optional, also on a priced model and when streaming: without it, the gateway holds and sends the output ceiling of the price pinned at admission. |
+| `max_tokens` | Accepted as an alias of `max_completion_tokens`. If you send both, they must be equal; different values, or 0, are refused with `400 invalid_request_error`. |
+| `temperature` | Supported (Anthropic and Bedrock: 0 to 1). |
+| `stream`, `stream_options.include_usage` | Supported. `stream` omitted or `null` means not streaming. |
+| `tools`, `tool_choice` | Function tools only. A function may leave out `parameters`, meaning it takes no arguments; an explicit `null` is refused. `tools: null` is refused. `strict` follows each provider's rules ([below](#providers)). |
 | `n` | Absent or 1. |
 | `user`, `metadata` | Accepted as [Logs labels](/docs/using/calling-the-api#label-sessions-and-apps-for-logs) only; never sent to the provider. `metadata` keeps OpenAI's bounds: up to 16 pairs, keys up to 64 and values up to 512 characters. |
 
 Supported options that are `null` (`temperature`, the maximum, `n`, `stream_options`, `metadata`) mean the same as leaving them out. Whichever name you use, the one value bounds the request's hold and is sent to the provider as its maximum: `max_completion_tokens` to OpenAI and OpenRouter, `max_tokens` to self-hosted servers and Anthropic, `maxTokens` to Amazon Bedrock. [Batch](/docs/api/batches) lines follow the same rule. Responses takes `max_output_tokens` and refuses both names.
 
-Any other field (for example `response_format`, `reasoning_effort`, `logprobs`, `seed`, `top_p`, `stop`, `parallel_tool_calls`) is refused with `400 invalid_request_error`.
+### Options taken as leaving them out
+
+From v0.22.0, other options the OpenAI SDKs document are accepted when they ask for nothing, and are never forwarded:
+
+- **Only `null`:** `audio`, `frequency_penalty`, `moderation`, `prediction`, `presence_penalty`, `prompt_cache_key`, `prompt_cache_retention`, `reasoning_effort`, `safety_identifier`, `seed`, `stop`, `top_logprobs`, `top_p`, `verbosity`. A sampling default differs between providers, so an explicit default value is refused too.
+- **`null` or the value that states what the gateway does anyway:** `logit_bias: {}`, `logprobs: false`, `modalities: ["text"]`, `service_tier: "auto"`, `store: false`.
+- **Only the default:** `parallel_tool_calls: true` and `response_format: {"type": "text"}`.
+
+Any other value of these options is refused with `400 invalid_request_error`. So structured output (`response_format` with a schema), reasoning controls, log probabilities, audio output and sampling controls other than `temperature` are not available on Chat Completions. Unknown fields are refused.
+
+## Images
+
+On user messages, `image_url` parts may carry an image as a base64 data URL:
+
+```json
+{"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgo…", "detail": "low"}}
+```
+
+- PNG, JPEG, WebP or GIF, with bytes that match the declared type. At most 5 MiB each, decoded, and 20 per request.
+- `detail` is passed to OpenAI, OpenRouter and self-hosted servers. Anthropic and Bedrock have no such hint: there only `auto` is accepted.
+- Web addresses (`http://…`) are refused: neither the gateway nor the provider fetches a caller's URL. So are `input_audio` parts, and images outside user messages.
+- A route takes images only when its provider can carry them and an administrator has allowed image input on it. A request no route can take is refused with `501 unsupported_capability` before anything is held. Anthropic and Bedrock also have their own limits (for example Bedrock's 3.75 MB per image), checked before anything is held.
+- Images are billed as input tokens, as the provider reports them.
+- A body with images may be larger than 2 MiB; see [Errors and limits](/docs/api/errors-and-limits#large-request-bodies).
+
+Images in [batch](/docs/api/batches) lines are refused. Guardrail rules can't read images: a blocking rule refuses a request with one unless it is set to let such content through ([Guardrails](/docs/using/guardrails)).
+
+## Stored files
+
+From v0.21.0, a user message may reference a file uploaded through the [Files API](/docs/api/files) instead of inlining it:
+
+```json
+{"type": "file", "file": {"file_id": "file-0f1e…"}}
+```
+
+The gateway reads the file and decides what it is from its bytes:
+
+| The file holds | What is sent |
+|---|---|
+| An image (PNG, JPEG, WebP or GIF, up to 5 MiB) | The same as an inline image, with the same checks. |
+| A PDF | A document, only to a route whose administrator allows PDF documents (OpenAI, Anthropic and Bedrock connections). Otherwise `501 unsupported_capability`. At most 5 per request. |
+| UTF-8 text | The text, joined with the message's other text. With the request's own text, at most 2 MiB. |
+
+- Files of purpose `user_data`, `vision` or `assistants`, up to 10 MiB, that your key may see in its own workspace. Every file the key may not have (no such id, another workspace's, deleted, expired, or hidden by the workspace's [visibility](/docs/api/files#visibility)) gets the same `400 file_not_found`.
+- Neither the file's id nor its name is sent to the provider.
+- Refused, naming the field: inline `file_data`, a `filename`, and a file reference in a batch line.
+- Other errors: `400 file_purpose_not_supported`, `400 unsupported_file_type`, `413 file_too_large`, `429 file_reads_rate_limited` (a key may read 120 files a minute per gateway replica unless the operator changed it) and `503 file_store_unavailable`.
+- Text from a file is checked by guardrail rules like any text. PDFs, like images, can't be read by them.
 
 ## Response
 
-The OpenAI response shape, with one choice, the gateway model name and `usage` with the token counts the provider reported. A count the provider didn't report is left out, never sent as 0. On an Anthropic route, Anthropic's `refusal` and `model_context_window_exceeded` stop reasons read `content_filter` and `length` (from v0.7.1).
+The OpenAI response shape, with one choice, the gateway model name and `usage` with the token counts the provider reported. A count the provider didn't report is left out, never sent as 0. On an Anthropic route, Anthropic's `refusal` and `model_context_window_exceeded` stop reasons read `content_filter` and `length`.
 
 ## Streaming
 
-With `"stream": true` the response is server-sent events, delivered token by token. With `stream_options.include_usage`, the final chunk carries `usage`. A successful stream ends with `data: [DONE]`; an error after the stream started closes it without `[DONE]`, never as a fake success.
+With `"stream": true` the response is server-sent events, delivered token by token. With `stream_options.include_usage`, the final chunk carries `usage`. A successful stream ends with `data: [DONE]`; an error after the stream started sends one error chunk and closes it without `[DONE]`, never as a fake success.
+
+A body sent without `Content-Length` that grows past 2 MiB gets `413 payload_too_large`. So does any body that would parse into more than 16 MiB of structure, which real requests never approach.
 
 ## Providers
 
 | Connection | Notes |
 |---|---|
-| OpenAI | Native Chat Completions. |
-| Anthropic | Translated to Messages: leading `system`/`developer` text, `temperature` up to 1; strict tool schemas and non-object tool arguments are refused. From v0.7.2 such requests are refused before they take a budget hold, unless another route can serve them. |
-| Amazon Bedrock | Translated to Converse: leading system messages only, no `developer` messages or assistant prefill; tool choice `none` and strict schemas are refused; `temperature` 0 to 1. |
-| OpenRouter | Compatible subset, streaming or not. Reasoning text isn't returned (its tokens count as output). |
+| OpenAI | Native Chat Completions. Strict tool schemas are passed through. |
+| Anthropic | Translated to Messages. Leading `system`/`developer` text becomes Messages' `system`; a later one, from v0.22.0, is sent in place (a placement Anthropic refuses is `400` naming `messages.role`). `temperature` up to 1. Strict tool schemas and non-object tool arguments are refused, before anything is held when no other route can serve the request. |
+| Amazon Bedrock | Translated to Converse. Leading system messages form the system prompt; from v0.22.0 a later `system` message is added to it, in order. `developer` messages and assistant prefill are refused; tool choice `none` is refused; `temperature` 0 to 1. `strict: true` tools are sent, and Bedrock decides per model. |
+| OpenRouter | Compatible subset, streaming or not. A `strict: true` tool also asks OpenRouter to use only providers that support every parameter sent; if none does, the request is refused with `400 upstream_rejected`. Reasoning text isn't returned (its tokens count as output). |
 | vLLM, SGLang, OpenAI-compatible | Compatible subset; the output maximum is sent upstream as `max_tokens`; strict tool schemas refused. The generic profile refuses required or named tool choice. |
 | Ollama | Compatible subset; explicit tool choice is refused. |
 

@@ -1,0 +1,77 @@
+---
+title: Access reviews
+description: Start one-off or scheduled reviews of memberships, keys and platform roles, follow their decisions and export them.
+---
+
+An access review asks the right people to confirm, item by item, who still needs the access they have. Platform Admins start reviews in **Admin › People › Access reviews**, once or on a schedule. Each workspace's owners and admins decide on their own Team's or Project's items in **Review access**; see [Review access](/docs/using/review-access). Auditors read every review without changing anything.
+
+<Screenshot slot="admin-access-reviews" />
+
+## What a review covers
+
+When you start a review you choose **What to review**, one or more of:
+
+| Subject | Items | Who decides |
+|---|---|---|
+| **Team and Project memberships** | Manual and group memberships of enabled Teams and Projects. Never a personal workspace. | The workspace's owners and admins. |
+| **Team and Project keys** | One item per live key of an enabled Team or Project: members' keys and service-account keys, disabled keys included (they can be enabled again). Never a personal workspace's keys. A key rotated during the review stays the same item. | The workspace's owners and admins, never the key's own holder. |
+| **Admin and Auditor roles** | Platform Admin and Platform Auditor role grants. The Platform User entitlement everyone holds isn't reviewed. | Platform Admins. |
+
+**Only these Teams and Projects** narrows memberships and keys to up to 50 workspaces. **Due in (days)** sets the due date, 1 to 90 days away (14 by default).
+
+Starting a review takes a **snapshot** of the access it covers, for people who are neither suspended nor removed. Access granted later isn't added. An item whose grant is revoked, or whose person or workspace is disabled, stays listed as no longer in effect.
+
+Limits: at most 20 reviews open at once, 5,000 items per review (narrow a large one by workspace) and a name of up to 120 characters. Review names can't be changed later and are shown to every reviewer in their reminders: never put personal data in them.
+
+## Who reviews what
+
+Nobody reviews their own access or their own keys, and nobody chooses who reviews their own access. Reviewers are worked out live: someone who stops being an owner or admin loses the item from their list at once.
+
+A Platform Admin can **Assign reviewer…** for a membership or a platform role, to one person who may decide it, and send it **Back to automatic reviewers…** later. An assignee who no longer qualifies is ignored and the automatic reviewers decide again. Keys are never assigned: their **Reviewer** column says **Owners and admins**.
+
+**No reviewer** marks an item nobody may decide now, such as a sole owner's own membership, or, in an installation with one Platform Admin, that admin's own role. Assign it to someone, or leave it undecided. For a key, **No reviewer** means the workspace has no owner or admin at all. A key held by the workspace's only owner or admin isn't marked (that would reveal who holds it); it stays undecided until the review is closed.
+
+## Decisions
+
+| Decision | For | What it does |
+|---|---|---|
+| **Keep** | Everything | Records that the access is still needed. |
+| **Remove** (**Revoke** for a key) | Manual or bootstrap memberships and roles, and keys | Removes the access **at once**, through the same path and protections as removing it directly. |
+| **Flag for identity provider** | Access that comes from an SSO group | Records that the group membership should change. Nothing is sent to the identity provider; the access stays until it changes there. |
+
+<Callout type="warn" title="A removal is real and permanent">
+  - **A membership**: the manual grant is revoked, and the person's keys in that workspace are revoked once they have no membership left. Only an owner of the workspace or a Platform Admin can remove an owner, and the last owner can't be removed.
+  - **A platform role**: only that grant goes (a group grant of the same role stays). If the person is left with no platform role, they are **suspended at once**: their sessions and keys are revoked, and their personal data is removed after 30 days unless they are reinstated. The last Platform Admin is protected, and so is the last owner of a Team or Project: their last platform role can't be removed. See [People and roles](/docs/administration/people-and-roles#when-someone-loses-access).
+  - **A key**: every live version of it is revoked at once. A revoked key never comes back.
+</Callout>
+
+If the removal path refuses (for example, the last owner), nothing is recorded. While the review is open, a Keep or a Flag can be changed; the latest decision counts. A Remove can't be changed or undone. Removing a manual grant doesn't end access the person holds through a group or another grant.
+
+## A review's page
+
+<Screenshot slot="admin-access-review" />
+
+A review's page counts its items by decision (undecided, kept, removed, flagged) and those without a reviewer, and lists every item with its latest decision and reviewer. Platform Admins and Auditors see a key the way [Key safety](/docs/administration/key-safety) shows platform staff keys: a member's key or a service account key, the start of its id, its workspace, expiry and last use. They never see its name or holder here, in the CSV or when assigning. A Platform Admin who is also an owner or admin of the workspace reviews its keys there like any owner.
+
+- **Export CSV** downloads the items with their decisions: the people reviewed (name and email), workspaces, roles, keys by id, and who decided each item. Exports are audited.
+- **Close review** ends it: reviewers can no longer decide, decisions already made stay. Closing is manual and final. Nothing happens on its own at the due date: overdue access stays until someone removes it.
+
+Reviewers get an in-app [notification](/docs/using/alerts-and-notifications) when a review opens, again within 24 hours of its due date, and again once it is overdue, while they still have something to decide. Reminders are never emailed or sent to webhooks.
+
+## Schedules
+
+Below the reviews, **Schedules** lists reviews that start on their own. A schedule is a review template (name, what to review, which Teams and Projects, and **Each review is due after (days)**) with a calendar under **Repeats**: monthly, quarterly or yearly, a **Start day** and, for quarterly and yearly, a **Start month**.
+
+- Each run starts at 00:00 UTC on the start day, or on the month's last day when the start day is past its end. The first run is the next start day, never at once.
+- Each run starts an ordinary review named after the schedule and the period, recorded as started by the schedule. Its page says so.
+- The schedule acts as the system, not as the admin who created it: it keeps running if that admin is later demoted or removed.
+- **Pause…**, **Resume…**, **Change…** and **Delete…** never touch reviews already started. Periods missed while paused, or while the gateway was down, aren't made up: after downtime there is one late run for the latest period.
+- A run is **skipped** at once while the schedule's previous review is still open, or when nothing (or too much) matches. When 20 reviews are open, or access changed while the review was starting, the run is retried for up to a day and only then skipped. The schedule shows "Skipped:" with the reason, and the built-in [A scheduled access review was skipped](/docs/administration/alerts#built-in-alerts) alert tells Platform Admins. A skipped run is never made up later.
+
+At most 50 schedules.
+
+## What is kept
+
+Reviews, items, decisions and reminders' read marks are kept indefinitely, by user id. They aren't part of a person's data export, and **Remove personal data** clears the person's name and email but leaves these rows, as it does the audit log. Every review action is in the [audit log](/docs/administration/audit-log): reviews started (by hand or by a schedule), closed and exported, each decision and assignment, schedule changes and skipped runs, and the removals themselves.
+
+Reviews are dashboard-only: admin API tokens can't use them.

@@ -1,0 +1,90 @@
+---
+title: v0.18.0
+description: Gateway-run batches can no longer be written by a runner that lost them, finished requests settle after the client disconnects, provider errors inside streams are classified, and two explicit actions resolve eligible unknown costs.
+---
+
+Released 2026-11-17. Migrations `0081` to `0083`.
+
+Batch ownership, accurate settlement and failures inside returned streams. Platform Admins get two explicit, audited actions for unknown costs that can be resolved safely. It's the last release published under `ghcr.io/ncecere/open-model-gateway`.
+
+This is a drained upgrade with migrations: read the [Upgrade guide](#upgrade-guide) first.
+
+## Settlement after a client disconnects
+
+A client that hung up just as its finished request was being recorded (a timeout on its side, a closed tab) used to leave the attempt `unknown`, with its hold kept and the execution recorded `cancelled`, although the provider had reported full usage. Now, once the outcome and usage are final, the gateway finishes recording it whether or not the client is still there: the cost settles and the execution records `succeeded`. It still has its 3-second deadline. A client that drops *before* the outcome is final still cancels the upstream work and leaves the hold as unknown cost. Reservations that already ended `unknown` this way aren't corrected by the upgrade.
+
+## Gateway-run batches
+
+- **A runner that lost a batch can't write to it.** A runner that stalled long enough for another to take its batch over could still record results, which could drop a billed line's result, make the new owner lose later results, or close the batch early. Each takeover now bumps a claim number, and a runner that no longer holds the batch is refused at its next write. A line whose provider call finishes after a takeover is still charged, but its result is reported `result_unavailable`.
+- **Creating a batch is one transaction.** A batch's hold, job and lease are written together, so a crash between steps can no longer leave a batch whose lines all fail with `503 provider_configuration_error`. A gateway-run batch an earlier release already left in that state now ends `failed` with `error_code` `hold_unavailable` without running any line, and its error file asks the user to create the batch again. Nothing is charged for lines that didn't run.
+- **Accepted video and batch jobs that later fail** keep their usage unknown on a free price, instead of settling as zero tokens.
+
+## Errors inside returned streams
+
+- **Provider errors inside a returned stream** are classified the same way as the same error in an HTTP response, for Anthropic, OpenAI Chat Completions and Responses, OpenRouter and local servers: rate limits, overload, client faults and configuration errors now set the error class and the route's health consistently. Unknown names are `upstream_unavailable`.
+- **A truncated stream counts against the route's health.** That includes local OpenAI-compatible servers that don't send `[DONE]`: three failures in a row open the default circuit breaker. Bedrock resets and corrupt framing are `upstream_unavailable`, and Bedrock timeouts `timeout_error`.
+- A returned stream still ends in an error, with no retry or failover.
+
+## Resolving eligible unknown costs
+
+Two actions for Platform Admins, in a browser session (admin tokens are refused), each with a count-only preview, then an apply that must repeat the expected count and give a reason. They never run on their own.
+
+- **Free-price unknowns** (`POST /api/v1/platform/reservations/resolve-free-price`): settles at zero the finished, unknown reservations whose hold is exactly zero and whose price is entirely free. Missing usage stays missing.
+- **Gateway batch envelopes** (`POST /api/v1/platform/reservations/resolve-batch-envelopes`): releases the unused overall hold of a finished gateway-run batch. Each line keeps its own charge or hold.
+
+Both work in pages of at most 10,000, report only counts and totals, and write one audit event per affected workspace. Use an operational reference as the reason, never a secret: it's kept in the accounting history. See [Usage, logs and cost centers](/docs/administration/usage-logs-and-cost-centers).
+
+## Before you upgrade
+
+- **Error types in reports and alerts can shift** between existing classes, and in-stream errors from local servers now count against routing health, even when the server failed because of the model's own output.
+- **New batch outcomes:** `error_code` `hold_unavailable`, and `batch_hold_unavailable` in error files.
+- **Generated management clients** gain the two resolution operations.
+- **Building from source:** the date and time library is replaced, and the gateway carries maintained copies of its OAuth2 and OpenID Connect libraries. Nothing changes for a running gateway.
+
+## Upgrade guide
+
+Three migrations, `0081` to `0083`, and new runtime grants. **Old batch runners don't know the new claim number, so every replica must be stopped.** `0082` and `0083` replace checks on the reservation history and validate them across every kept month, under exclusive locks: allow time on a large history.
+
+<Steps>
+<Step>
+
+### Back up
+
+Back up with `scripts/backup.py` and run `verify`.
+
+</Step>
+<Step>
+
+### Stop every replica
+
+Stop traffic, let in-flight work drain, scale the gateway to 0 and suspend any autoscaler. Stop anything else writing to the database: the migrations set no lock timeout.
+
+</Step>
+<Step>
+
+### Migrate and grant
+
+Connect directly to PostgreSQL, not through a transaction pooler. With Helm, `helm upgrade --set migrations.run=true`. Without it, as the migrator, run `open-model-gateway migrate`, then `open-model-gateway grants apply`. If a step fails after a migration has committed, fix the cause and run them again with v0.18.0; don't `helm rollback`.
+
+</Step>
+<Step>
+
+### Start and check
+
+Start v0.18.0 by digest, restore the replica count and autoscaler, and wait for `/health/ready` to report `schema: ok`. Run `open-model-gateway grants verify` and `open-model-gateway budget verify`, then check sign-in, a gateway-run batch and one inference request.
+
+</Step>
+</Steps>
+
+There are no down migrations: going back means restoring the backup into a new database. Coming from an earlier release, first follow the [v0.15.0 upgrade guide](/docs/releases/v0-15-0#upgrade-guide) and the guides it links.
+
+## Known limitations
+
+- After a batch takeover, a result still in the old runner's buffer can be lost, and the old runner's in-flight lines can briefly exceed a route's concurrency limit.
+- A video the provider accepted can still fail to be recorded. Realtime sessions settle through their own path, which this release doesn't change.
+- A client that disconnects after the stream's last usage event but before its end still leaves the hold as unknown.
+- Error classification of non-streamed responses still depends on the provider.
+
+## Upgrading
+
+The image is `ghcr.io/ncecere/open-model-gateway:v0.18.0@sha256:48c8fffbe551afd55ade33e4f0fc9df6a45c20631f4bfbf38629ad9d737a344f`. The [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases/tag/v0.18.0) has the digest, SBOMs and checksums, and how to verify the signature. See [Upgrades](/docs/self-hosting/upgrades) for the general procedure.

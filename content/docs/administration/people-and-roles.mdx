@@ -32,7 +32,7 @@ A person can hold grants from both sources at once, and the users list shows the
 
 Open a user for:
 
-- **Overview**: profile and access, first and last sign-in, how many **Active sessions** they have, and their role grants with their source. **Grant platform role…** adds a manual role; a manual grant can be removed from its row. If the person is on legal hold, **Legal holds** shows how many, linked to Admin › Records › Legal holds.
+- **Overview**: profile and access, first and last sign-in, how many **Active sessions** they have, and their role grants with their source. **Grant role** (also **Grant platform role…** in the page's menu) adds a manual role; a manual grant can be removed from its row. If the person is on legal hold, **Legal holds** shows how many, linked to Admin › Records › Legal holds.
 - **Shared workspaces**: the Teams and Projects they belong to, with their role and its source. Memberships are added on each workspace's **Members** page.
 - **Activity**: the audit log entries they performed (sign-in events can be hidden).
 
@@ -74,7 +74,7 @@ It removes the same as the cleanup below; see [Data controls](/docs/administrati
 
 ## When someone loses access
 
-When a person loses every platform role (for example, they leave the group that gave them access), at their next sign-in or SCIM update:
+When a person loses every platform role, they lose access: at once when an admin removes their last manual role, here or as a **Remove** in an [access review](/docs/administration/access-reviews), and at their next sign-in or SCIM update when they leave the group that gave them access. Then:
 
 1. Their access stops, their sessions end and the keys they hold are revoked. Their admin API tokens are revoked as soon as they stop being a Platform Admin, even if they keep another role.
 2. The account is kept for a **30-day grace period**. If a role comes back within it, they can sign in again, with fresh keys.
@@ -90,8 +90,12 @@ Service-account keys in Teams and Projects don't depend on any person and are no
 
 The installation always keeps at least one active Platform Admin. Removing the last Admin grant, suspending the last Admin, or changing or deleting the SSO group mapping that holds it is refused, from this page, the API and SCIM alike. Grant Admin to a second person first. Keeping two Admins avoids the problem entirely.
 
+In the same way, removing someone's last platform role is refused while they are the last owner of a Team or Project: make someone else an owner there first.
+
 Removing someone's Admin role, by hand or through a group, also revokes their admin API tokens; giving it back doesn't restore them.
 
 ## Workspace memberships
 
-Team and Project memberships are managed by each workspace's owners and admins on its **Members** tab, and by Platform Admins on the workspace's page in Admin. From v0.9.0 people can also ask to join a discoverable Team or Project, and Platform Admins can approve those requests in **Admin › Records › Access requests**. See [Teams and Projects](/docs/administration/teams-and-projects#access-requests).
+Team and Project memberships are managed by each workspace's owners and admins on its **Members** tab, and by Platform Admins on the workspace's page in Admin. People can also ask to join a discoverable Team or Project, and Platform Admins can approve those requests in **Admin › Records › Access requests**. See [Teams and Projects](/docs/administration/teams-and-projects#access-requests).
+
+To check periodically that people still need their memberships and Admin or Auditor roles, run an [access review](/docs/administration/access-reviews), once or on a schedule. To set up a new Team or Project with its people in one step, use a [workspace template](/docs/administration/workspace-templates).
