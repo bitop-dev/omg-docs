@@ -5,11 +5,13 @@
   "pages": [
     "index",
     "errors-and-limits",
+    "sdk-compatibility",
     "---Inference---",
     "models",
     "chat-completions",
     "responses",
     "messages",
+    "count-tokens",
     "embeddings",
     "images",
     "audio",
