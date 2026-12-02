@@ -9,7 +9,7 @@ The gateway owns `/v1/files`. Files are stored, encrypted, in the gateway's [fil
 
 | Route | Behaviour |
 |---|---|
-| `POST /v1/files` | Multipart: `file`, `purpose`, and optionally `expires_after[anchor]=created_at` with `expires_after[seconds]` (3,600 to 2,592,000). Fields may come in any order. Returns the file object. |
+| `POST /v1/files` | Multipart: `file`, `purpose`, and optionally `expires_after[anchor]=created_at` with `expires_after[seconds]` (3,600 to 2,592,000). From v0.22.0 the fields may come in any order, as the Node SDK sends them (`purpose`, `file`, `expires_after`); a field sent twice is refused. Returns the file object. |
 | `GET /v1/files` | Query: `purpose`, `limit` (1 to 10,000, default 10,000), `after` (a file id), `order` (`asc` or `desc`, default `desc`). Returns `{object: "list", data, first_id, last_id, has_more}`. Unknown parameters are refused. |
 | `GET /v1/files/{id}` | The file object. |
 | `GET /v1/files/{id}/content` | The contents, streamed as `application/octet-stream` with `Content-Disposition: attachment`. |
@@ -25,7 +25,7 @@ The gateway owns `/v1/files`. Files are stored, encrypted, in the gateway's [fil
 | `purpose` | Use |
 |---|---|
 | `batch` | Batch input. Must look like JSON Lines: text starting with `{`, no NUL bytes. |
-| `user_data`, `vision`, `assistants`, `evals` | Stored, listed and downloadable. `vision` files must be PNG, JPEG, GIF or WebP. Using a `file_id` in a chat or Responses request is not available yet. |
+| `user_data`, `vision`, `assistants`, `evals` | Stored, listed and downloadable. `vision` files must be PNG, JPEG, GIF or WebP. From v0.21.0 an image, PDF or UTF-8 text file of purpose `user_data`, `vision` or `assistants` can be referenced by `file_id` in [Chat Completions](/docs/api/chat-completions#stored-files) and [Responses](/docs/api/responses#images-and-stored-files), and an image in [image edits](/docs/api/images#edits); `evals` files can't. |
 | `batch_output` | Batch results and errors, written by the gateway. Listed and downloadable; not uploadable. |
 
 `fine-tune` returns `400 unsupported_capability`; other purposes `400 invalid_request_error`. Empty files are refused.

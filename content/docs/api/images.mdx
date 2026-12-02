@@ -1,7 +1,11 @@
 ---
 title: Images
-description: POST /v1/images/generations, base64 image generation on OpenAI gpt-image models and OpenRouter.
+description: POST /v1/images/generations and POST /v1/images/edits, base64 image generation and editing on OpenAI gpt-image models, and generation on OpenRouter.
 ---
+
+Images come back as base64 only: the gateway never hosts image files. Neither endpoint streams. Prompts, images and filenames are never logged or stored.
+
+## Generations
 
 ```http
 POST /v1/images/generations
@@ -11,25 +15,60 @@ POST /v1/images/generations
 {"model": "example/image", "prompt": "A watercolour of a university library at dusk", "n": 1, "size": "1024x1024", "quality": "low", "response_format": "b64_json"}
 ```
 
-Not streamed. Images come back as base64 only: the gateway never hosts image files.
-
-## Request fields
-
 | Field | Supported |
 |---|---|
 | `model`, `prompt` | Required. The prompt is non-blank, up to 32,000 characters. |
 | `n` | 1 to 4 (default 1). |
 | `response_format` | Absent or `b64_json`. `url` is refused with `unsupported_capability`. |
 | `size`, `quality`, `seed` | Depend on the provider (below). A value no route supports is refused before anything is charged. |
+| `user` | From v0.22.0, a [Logs label](/docs/using/calling-the-api#label-sessions-and-apps-for-logs); never sent to the provider. |
 
-Other fields (`output_format`, `background`, `style`, `user`, …) are refused.
+The other options the OpenAI SDKs document (`background`, `moderation`, `output_compression`, `output_format`, `partial_images`, `safety_identifier`, `stream`, `style` and the rest) are accepted only as `null`, `partial_images: 0` or `stream: false`, and never forwarded. Any other value is refused with `400`, naming the option. `output_format: "png"` is refused too, because a provider may answer JPEG or WebP. Unknown fields are refused.
 
 | Connection | `size` | `quality` | `seed` |
 |---|---|---|---|
 | OpenAI (`gpt-image-*` models only) | `auto`, `1024x1024`, `1536x1024`, `1024x1536` | `auto`, `low`, `medium`, `high` | Not supported |
 | OpenRouter | Tier: `512`, `768`, `1K`, `1.5K`, `2K`, `4K` (default `1K`) | Passed through | Passed through |
 
+## Edits
+
+From v0.21.0, `POST /v1/images/edits` edits one or more images with a prompt, on OpenAI `gpt-image-*` routes. OpenRouter and other routes don't serve edits. It takes the multipart form the OpenAI SDKs send for `images.edit`:
+
+```sh
+curl https://ai.example.edu/v1/images/edits \
+  -H "Authorization: Bearer $OMG_API_KEY" \
+  -F model=example/image -F prompt="Add a reading lamp on the desk" \
+  -F image=@desk.png -F size=1024x1024
+```
+
+| Field | Supported |
+|---|---|
+| `model`, `prompt` | Required. The prompt is non-blank, up to 32,000 characters. |
+| `image`, or `image[]` | One `image` part, or 1 to 16 `image[]` parts (not both). PNG, JPEG or WebP, recognised by their bytes, with dimensions in the image's header, at most 16,384 pixels a side. |
+| `mask` | Optional: a PNG with an alpha channel, the size of the first image. |
+| `n`, `size`, `quality`, `response_format` | As for generations, on OpenAI. |
+| `stream`, `partial_images` | Only `false` and `0`. |
+| `user` | A Logs label only. |
+
+Or as OpenAI's JSON body, with each image a base64 data URL or the `file_id` of an image uploaded through the [Files API](/docs/api/files):
+
+```json
+{"model": "example/image", "prompt": "Add a reading lamp on the desk",
+ "images": [{"file_id": "file-0f1e…"}], "mask": {"image_url": "data:image/png;base64,iVBORw0KGgo…"}}
+```
+
+- Options outside this subset (`background`, `input_fidelity`, `output_format`, `moderation` and the others) are refused, naming the field. In the JSON form, `null` means the same as leaving an option out.
+- Web addresses are refused: the gateway never fetches a caller's URL. A stored file must be an image, in your key's workspace and visible to it, or the request is refused (`file_not_found`, `unsupported_file_type`) before anything is held.
+- The request body is limited to 20 MiB unless the operator changed it (`413` naming the limit). A body above 2 MiB must send `Content-Length`; while the gateway is busy with other large bodies it answers `503 image_input_busy` with `Retry-After: 1`.
+- Your filenames and part headers are never sent to the provider.
+
+**Pricing.** An edit's image input tokens are charged at the price's own **image input tokens** rate, the rest of its input at the input token rate. A route whose latest price has no image input tokens rate can't edit: the request is refused with `400 image_edit_not_priced` before anything is held. Ask an administrator to publish such a price ([Pricing](/docs/administration/pricing)).
+
+**Guardrails.** Guardrail rules never read an edit's images or prompt. A blocking rule that names image requests and refuses what it can't read refuses an edit before anything is sent ([Guardrails](/docs/using/guardrails)).
+
 ## Response
+
+Both endpoints answer the same way:
 
 ```json
 {"created": 1760000000, "data": [{"b64_json": "iVBORw0KGgo…"}], "usage": {"input_tokens": 12, "output_tokens": 4160, "total_tokens": 4172}}
@@ -39,6 +78,6 @@ Each image is checked to be PNG, JPEG or WebP, and exactly `n` images must come 
 
 ## Cost
 
-The hold is `n` times the highest per-image price, plus token ceilings. Prices can differ per size: OpenAI's generated size (such as `1024x1024`) or OpenRouter's tier (`768`, `1k`, `1.5k`, `2k`, `4k`). A route without an output-image price has an unknown cost and can't run under a budget.
+The hold is `n` times the highest per-image price, plus token ceilings. Prices can differ per size: OpenAI's generated size (such as `1024x1024`) or OpenRouter's tier (`768`, `1k`, `1.5k`, `2k`, `4k`). A route without an output-image price has an unknown cost and can't run under a budget. An edit's hold doesn't grow with its images, so a route that edits needs an input token ceiling large enough for them.
 
-Prompts and images are never logged or stored. Image edits, variations and image input are not available.
+Image variations are not available. To send an image to a chat model, see [Chat Completions](/docs/api/chat-completions#images).

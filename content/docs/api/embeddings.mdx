@@ -19,8 +19,11 @@ POST /v1/embeddings
 | `input` | A non-empty string or list of strings. Token-id arrays are refused. |
 | `encoding_format` | `float` (also when absent or `null`) or, from v0.7.1, `base64`: each vector as standard padded base64 of little-endian 32-bit floats. The OpenAI SDKs ask for `base64` by default and decode it for you. |
 | `dimensions` | Only where the route's profile supports it (below). |
+| `user` | From v0.22.0, a [Logs label](/docs/using/calling-the-api#label-sessions-and-apps-for-logs) (the session, when no `X-Session-Id` header is sent); never sent to the provider. |
 
-Not streamed. Up to 128 inputs and 1 MiB of text in total; `dimensions` up to 16,384. From v0.10.0 a request body streamed past the size limit gets the OpenAI `payload_too_large` error. [Batch](/docs/api/batches) embedding lines are float only and refuse `base64`.
+Not streamed. Up to 128 inputs and 1 MiB of text in total; `dimensions` up to 16,384. A request body streamed past the size limit gets the OpenAI `payload_too_large` error. Other fields are refused. [Batch](/docs/api/batches) embedding lines are float only and refuse `base64`.
+
+The workspace's [guardrail rules](/docs/using/guardrails) check embeddings input as they check generation input.
 
 ## Response
 
