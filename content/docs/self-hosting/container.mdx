@@ -15,46 +15,59 @@ The image has been distroless since v0.3.1. v0.9.1 moved it from Debian 12 to De
 
 ### Release images
 
-From v0.3.0, releases publish signed images under three tags. The releases described here, through v0.10.0, were published to `ghcr.io/ncecere/open-model-gateway`:
+From v0.3.0, releases publish signed images under three tags:
 
 | Tag | Points to |
 |---|---|
-| `vX.Y.Z`, such as `v0.10.0` | That release. |
-| `vX.Y`, such as `v0.10` | The newest patch release of that minor version. |
+| `vX.Y.Z`, such as `v0.22.0` | That release. |
+| `vX.Y`, such as `v0.22` | The newest patch release of that minor version. |
 | `latest-release` | The newest release at that registry path. |
 
-<Callout title="Repository transfer and image paths">
-  The source now lives at [bitop-dev/open-model-gateway](https://github.com/bitop-dev/open-model-gateway). New images published after the transfer will use `ghcr.io/bitop-dev/open-model-gateway`, with the signing identity `https://github.com/bitop-dev/open-model-gateway/.github/workflows/image.yml@refs/tags/<version>`. Existing images stay at their original registry path and keep their original signing identity; the transfer does not copy or re-sign them. Use the exact image, digest and certificate identity in the target version's [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases). The v0.10.0 examples below deliberately keep `ncecere` for both the image and certificate.
-</Callout>
+Nothing is tagged `latest`. The registry path and the signing identity depend on the release, because the repository moved to the `bitop-dev` organization and the existing packages stayed where they were:
 
-Images are signed with cosign keyless signing from the repository's GitHub Actions workflow. Check the signature with **cosign v3.0 or newer** (cosign v2 reports "no signatures found": from v0.4.0, signatures are stored in cosign v3's bundle format), then pin the image by its digest. For v0.10.0:
+| Releases | Image | Signing identity |
+|---|---|---|
+| v0.19.0 and later | `ghcr.io/bitop-dev/open-model-gateway` | `https://github.com/bitop-dev/open-model-gateway/.github/workflows/image.yml@refs/tags/vX.Y.Z` |
+| v0.3.0 to v0.18.0 | `ghcr.io/ncecere/open-model-gateway` | `https://github.com/ncecere/open-model-gateway/.github/workflows/image.yml@refs/tags/vX.Y.Z` |
+
+The older images weren't moved, copied or re-signed: their tags, digests and release notes are unchanged, and they stay pullable at their original path. To upgrade past v0.18.0, change the image **repository**, not just the tag: an old repository with a new tag won't find the release. Keep the old repository and digest for going back. Use the exact image, digest and identity in the target version's [GitHub release](https://github.com/bitop-dev/open-model-gateway/releases), and the exact identity, never a pattern that accepts either owner.
+
+Images are signed with cosign keyless signing from the repository's GitHub Actions workflow. Check the signature with **cosign v3.0 or newer** (cosign v2 reports "no signatures found": from v0.4.0, signatures are stored in cosign v3's bundle format), then pin the image by its digest. For v0.22.0:
 
 ```sh
-cosign verify ghcr.io/ncecere/open-model-gateway@sha256:77a37910d5af8ef26cdacec1f7dac026ba2aee32d9de8fd8ab30c039adbcdbe6 \
-  --certificate-identity https://github.com/ncecere/open-model-gateway/.github/workflows/image.yml@refs/tags/v0.10.0 \
+cosign verify ghcr.io/bitop-dev/open-model-gateway@sha256:01ced072cf808d902ab7c43035a62fe5a5d0bccfbaa3b5026889e2ea34348f19 \
+  --certificate-identity https://github.com/bitop-dev/open-model-gateway/.github/workflows/image.yml@refs/tags/v0.22.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+For a release through v0.18.0, use its original path and identity, for example v0.18.0:
+
+```sh
+cosign verify ghcr.io/ncecere/open-model-gateway@sha256:48c8fffbe551afd55ade33e4f0fc9df6a45c20631f4bfbf38629ad9d737a344f \
+  --certificate-identity https://github.com/ncecere/open-model-gateway/.github/workflows/image.yml@refs/tags/v0.18.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 The tags move; a digest doesn't. Promote the digest you tested, and roll back to a previous digest, never to a rebuilt tag:
 
 ```sh
-docker pull ghcr.io/ncecere/open-model-gateway:v0.10.0@sha256:77a37910d5af8ef26cdacec1f7dac026ba2aee32d9de8fd8ab30c039adbcdbe6
+docker pull ghcr.io/bitop-dev/open-model-gateway:v0.22.0@sha256:01ced072cf808d902ab7c43035a62fe5a5d0bccfbaa3b5026889e2ea34348f19
 ```
 
-Each release also publishes the digest as an asset, `open-model-gateway-vX.Y.Z.digest.txt`, with `checksums.txt` and an SBOM per platform. Check the assets with `sha256sum -c checksums.txt`, then verify the signature of the digest the file names. A checksum or a passing readiness check is not a signature check.
+Each release also publishes the digest as an asset, `open-model-gateway-vX.Y.Z.digest.txt`, with `checksums.txt` and an SBOM per platform (linux/amd64 and linux/arm64). Check the assets with `sha256sum -c checksums.txt`, then verify the signature of the digest the file names. A checksum or a passing readiness check is not a signature check.
 
-Before publishing, release images are scanned for known vulnerabilities (fixable high and critical findings block the release) and get an SBOM and build provenance. See [Security](/docs/self-hosting/security#how-releases-are-checked).
+Before publishing, release images are scanned for known vulnerabilities (fixable high and critical findings block the release) and get an SBOM and build provenance. A tag whose image fails the scan isn't published: v0.14.0 was stopped this way, and [v0.14.1](/docs/releases/v0-14-1) is the first published 0.14 release. See [Security](/docs/self-hosting/security#how-releases-are-checked).
 
 ### Build it yourself
 
 ```sh
 git clone https://github.com/bitop-dev/open-model-gateway.git
 cd open-model-gateway
-git checkout v0.10.0       # the release you want
-docker build -t open-model-gateway:v0.10.0 .
+git checkout v0.22.0       # the release you want
+docker build -t open-model-gateway:v0.22.0 .
 ```
 
-In the v0.10.0 source, the manual publishing workflow pushes a tested image of `main` to `ghcr.io/ncecere/open-model-gateway`, tagged `sha-<short commit SHA>`, for staging. Post-transfer publishing will use `ghcr.io/bitop-dev/open-model-gateway`; check the workflow at the revision you build.
+Tested images of `main` are also published to `ghcr.io/bitop-dev/open-model-gateway`, tagged `sha-<short commit SHA>` and signed with the `@refs/heads/main` identity, for staging. Branch images tagged `dev-…` are unsigned, skip the release scan, and are for testing only.
 
 | Property | Value |
 |---|---|
@@ -81,11 +94,11 @@ It runs exactly the command you give it and **never migrates the database or cre
 ```sh
 # One-off: create or upgrade the schema, as the migrator role.
 docker run --rm -e DATABASE_URL_FILE=/run/secrets/migrator_url \
-  -v ./secrets:/run/secrets:ro ghcr.io/ncecere/open-model-gateway:v0.10.0@sha256:77a37910d5af8ef26cdacec1f7dac026ba2aee32d9de8fd8ab30c039adbcdbe6 migrate
+  -v ./secrets:/run/secrets:ro ghcr.io/bitop-dev/open-model-gateway:v0.22.0@sha256:01ced072cf808d902ab7c43035a62fe5a5d0bccfbaa3b5026889e2ea34348f19 migrate
 
 # One-off: name the first Platform Admin.
 docker run --rm -e DATABASE_URL_FILE=/run/secrets/migrator_url \
-  -v ./secrets:/run/secrets:ro ghcr.io/ncecere/open-model-gateway:v0.10.0@sha256:77a37910d5af8ef26cdacec1f7dac026ba2aee32d9de8fd8ab30c039adbcdbe6 \
+  -v ./secrets:/run/secrets:ro ghcr.io/bitop-dev/open-model-gateway:v0.22.0@sha256:01ced072cf808d902ab7c43035a62fe5a5d0bccfbaa3b5026889e2ea34348f19 \
   provision-user --email morgan.lee@example.edu --platform-admin
 ```
 
@@ -124,15 +137,17 @@ healthcheck:
   start_period: 20s
 ```
 
-In Kubernetes, use HTTP probes: `/health/live` for liveness and `/health/ready` for readiness, on port 8080.
+In Kubernetes, use HTTP probes: `/health/ready` for readiness on port 8080, and `/health/live` for liveness on the metrics listener (`GATEWAY_METRICS_ADDR`, for example `0.0.0.0:9464`), which from v0.22.0 serves it too. A replica at its [connection cap](/docs/self-hosting/configuration#connection-bounds) then leaves rotation without being restarted.
 
 ```yaml
 livenessProbe:
-  httpGet: { path: /health/live, port: 8080 }
+  httpGet: { path: /health/live, port: 9464 }
 readinessProbe:
   httpGet: { path: /health/ready, port: 8080 }
   periodSeconds: 10
 ```
+
+Without a metrics listener, ask liveness on port 8080; a replica at its cap then fails it and is restarted.
 
 If a probe has to be an exec probe, use `command: ["/usr/local/bin/open-model-gateway", "healthcheck"]`, never `sh -c` or `curl`. See [Metrics and monitoring](/docs/self-hosting/metrics-and-monitoring#health-checks) for what readiness checks.
 
@@ -148,7 +163,7 @@ The container is built to run with:
 
 - a read-only root filesystem (it needs no writable path; the staging setup still mounts a small `/tmp` tmpfs);
 - all Linux capabilities dropped and `no-new-privileges`;
-- a stop grace period longer than the request deadline (the staging setup uses 150 seconds for a 120-second deadline), so requests in flight can finish and settle.
+- a stop grace period longer than the request deadline plus the drain window (the staging setup uses 150 seconds for a 120-second deadline), so requests in flight can finish and settle. From v0.20.0, after a stop signal the gateway keeps serving for `GATEWAY_SHUTDOWN_DRAIN_SECONDS` (5) while asking clients to close their connections; Docker and Compose stop a container after 10 seconds unless you set a longer grace period.
 
 ## Compose
 
@@ -163,14 +178,14 @@ python3 scripts/staging.py up
 python3 scripts/staging.py verify
 ```
 
-It starts on `https://localhost:18443` with Caddy's local certificate authority and single sign-on off. For a real hostname, set `GATEWAY_HOST`, `GATEWAY_PUBLIC_URL` and the bind address and ports in the generated `.local/staging/staging.env`, then enable OIDC (see [Identity setup](/docs/self-hosting/identity)).
+It starts on `https://localhost:18443` with Caddy's local certificate authority and single sign-on off. From v0.17.0 `staging.py` refuses a `staging.env` that sets a key twice or contains control characters such as Windows line endings. For a real hostname, set `GATEWAY_HOST`, `GATEWAY_PUBLIC_URL` and the bind address and ports in the generated `.local/staging/staging.env`, then enable OIDC (see [Identity setup](/docs/self-hosting/identity)).
 
 The shape of the gateway service, if you write your own Compose file:
 
 ```yaml
 services:
   gateway:
-    image: ghcr.io/ncecere/open-model-gateway:v0.10.0@sha256:77a37910d5af8ef26cdacec1f7dac026ba2aee32d9de8fd8ab30c039adbcdbe6
+    image: ghcr.io/bitop-dev/open-model-gateway:v0.22.0@sha256:01ced072cf808d902ab7c43035a62fe5a5d0bccfbaa3b5026889e2ea34348f19
     read_only: true
     tmpfs: ["/tmp:rw,noexec,nosuid,size=32m"]
     cap_drop: [ALL]
@@ -200,7 +215,9 @@ Put an HTTPS proxy in front of port 8080. It must:
 - allow WebSocket upgrades on `/v1/realtime`;
 - keep query strings, cookies and `Authorization` headers out of its access logs (sign-in callbacks carry codes);
 - never add an `Authorization` header to requests for `/api/v1/…`: from v0.8.0 the management API answers `401` to a dashboard request that carries one, so an SSO proxy that injects its own token breaks the dashboard (only [admin API tokens](/docs/administration/admin-api-tokens) use that header there);
-- not expose the metrics listener.
+- not expose the metrics listener;
+- speak HTTP/1.1 to the gateway: from v0.22.0, cleartext HTTP/2 is refused;
+- close idle connections to the gateway sooner than the gateway does (120 seconds by default, `GATEWAY_IDLE_TIMEOUT_SECONDS`), or a request sent on a connection the gateway is closing is lost. nginx's upstream keep-alive (60 seconds) and Traefik's (90 seconds) already are; check yours ([connection bounds](/docs/self-hosting/configuration#connection-bounds)).
 
 If inference has its own host name, route it to the same gateway and set `GATEWAY_INFERENCE_BASE_URL` so key and model pages show it ([Configuration](/docs/self-hosting/configuration#separate-inference-host)).
 
