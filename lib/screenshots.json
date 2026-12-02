@@ -4,6 +4,16 @@
     "width": 1440,
     "height": 900
   },
+  "admin-access-review": {
+    "src": "/images/admin-access-review.webp",
+    "width": 1440,
+    "height": 1200
+  },
+  "admin-access-reviews": {
+    "src": "/images/admin-access-reviews.webp",
+    "width": 1440,
+    "height": 1100
+  },
   "admin-add-model": {
     "src": "/images/admin-add-model.webp",
     "width": 1440,
@@ -69,6 +79,11 @@
     "width": 1440,
     "height": 900
   },
+  "admin-guardrails": {
+    "src": "/images/admin-guardrails.webp",
+    "width": 1440,
+    "height": 1200
+  },
   "admin-holds": {
     "src": "/images/admin-holds.webp",
     "width": 1440,
@@ -113,6 +128,11 @@
     "src": "/images/admin-price-editor.webp",
     "width": 1440,
     "height": 1600
+  },
+  "admin-route-drain": {
+    "src": "/images/admin-route-drain.webp",
+    "width": 1440,
+    "height": 1000
   },
   "admin-route-history": {
     "src": "/images/admin-route-history.webp",
@@ -174,6 +194,11 @@
     "width": 1440,
     "height": 900
   },
+  "admin-team-guardrails": {
+    "src": "/images/admin-team-guardrails.webp",
+    "width": 1440,
+    "height": 1640
+  },
   "admin-usage": {
     "src": "/images/admin-usage.webp",
     "width": 1440,
@@ -193,6 +218,11 @@
     "src": "/images/admin-users.webp",
     "width": 1440,
     "height": 900
+  },
+  "admin-workspace-template": {
+    "src": "/images/admin-workspace-template.webp",
+    "width": 1440,
+    "height": 1000
   },
   "batch-detail": {
     "src": "/images/batch-detail.webp",
@@ -269,6 +299,16 @@
     "width": 1440,
     "height": 1660
   },
+  "request-guardrail-refused": {
+    "src": "/images/request-guardrail-refused.webp",
+    "width": 1440,
+    "height": 1500
+  },
+  "review-access": {
+    "src": "/images/review-access.webp",
+    "width": 1440,
+    "height": 1000
+  },
   "scheduled-report-run": {
     "src": "/images/scheduled-report-run.webp",
     "width": 1440,
@@ -309,6 +349,16 @@
     "width": 1440,
     "height": 900
   },
+  "workspace-guardrail-rule": {
+    "src": "/images/workspace-guardrail-rule.webp",
+    "width": 1440,
+    "height": 2200
+  },
+  "workspace-guardrails": {
+    "src": "/images/workspace-guardrails.webp",
+    "width": 1440,
+    "height": 1500
+  },
   "workspace-limits": {
     "src": "/images/workspace-limits.webp",
     "width": 1440,
@@ -318,6 +368,11 @@
     "src": "/images/workspace-members.webp",
     "width": 1440,
     "height": 1200
+  },
+  "workspace-model-request": {
+    "src": "/images/workspace-model-request.webp",
+    "width": 1440,
+    "height": 900
   },
   "workspace-models": {
     "src": "/images/workspace-models.webp",
