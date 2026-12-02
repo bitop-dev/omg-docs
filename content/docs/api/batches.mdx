@@ -12,7 +12,7 @@ Guide: [Batches](/docs/using/batches).
 | `POST /v1/batches` | `{input_file_id, endpoint, completion_window, metadata?}`. Validates the whole input file, then returns the batch (`validating`). An invalid file returns `400` with a line-numbered report and creates nothing. |
 | `GET /v1/batches` | The workspace's batches this key can see, newest first. `after`, `limit` (1 to 100). |
 | `GET /v1/batches/{id}` | One batch. |
-| `POST /v1/batches/{id}/cancel` | Cancels it. Only the creator, a workspace owner or admin, or a service-account key may (`403 batch_not_owned` otherwise). |
+| `POST /v1/batches/{id}/cancel` | Cancels it ([below](#cancelling)). Only the creator, a workspace owner or admin, or a service-account key may (`403 batch_not_owned` otherwise). A batch that already finished answers `400 batch_not_cancellable`. |
 
 - `endpoint`: `/v1/chat/completions`, `/v1/responses`, `/v1/embeddings` or `/v1/messages` (Anthropic shape).
 - `input_file_id`: a `file-…` id with purpose `batch`, which the key can see. In a Team or Project set to per-user visibility, another member's file returns `404`.
@@ -39,7 +39,8 @@ A batch the key can't see answers `404 not_found` and isn't listed. In both mode
 Up to 50,000 lines, each up to 4 MiB. Blank lines are skipped. Each body is checked like an interactive request to the endpoint, without streaming. Chat Completions lines may use `max_tokens` or `max_completion_tokens`, or both with equal values, as interactive requests do.
 
 - From v0.7.1, Chat Completions and Responses lines may leave out their output maximum. The batch then records the route's price and output ceiling when it is created, and keeps them while it waits, even if the price changes. If a new price is published between checking the file and admitting the batch, creation fails with `503 provider_configuration_error` and nothing is created: submit the same file again.
-- Messages lines still need `max_tokens`.
+- Messages lines still need `max_tokens`. They follow the `2023-06-01` rules, may carry a `system` message inside `messages` and images, as [Messages](/docs/api/messages) requests do. The beta parts of a system message need an `anthropic-beta` header, which a line can't carry, so a line holding one is reported as `invalid_body`.
+- Chat Completions and Responses lines refuse images and stored-file references.
 - Embeddings lines are float only: `encoding_format: "base64"` is refused.
 
 ## Validation report
@@ -58,6 +59,11 @@ Up to 20 problems, by physical line number. Codes: `invalid_json`, `invalid_line
 | When | Every line routes to one route whose provider (OpenAI Batch, Anthropic Message Batches) can take every line, `omg_mode` isn't `gateway`, and the window is `24h` | Everything else, including mixed models |
 | Upstream | One provider batch | One request per line, through normal routing |
 | Prices | The route's batch prices if published, else standard | Standard |
+| Guardrails | Refused at creation (`400 guardrail_not_supported`) under a rule that blocks or redacts input, or that blocks or stops responses, because the gateway doesn't read native batch lines | Each line is checked like an interactive request |
+
+Under such a rule, set `metadata.omg_mode` to `gateway` to run the batch line by line. A gateway-run line refused by a guardrail rule fails with the same error an interactive request would get.
+
+A native batch whose route is [drained](/docs/administration/models-and-routes) waits to be sent. If the drain lasts until too little of the completion window is left, the batch fails with `submission_expired`, nothing sent and nothing charged.
 
 ## Results
 
@@ -68,7 +74,26 @@ Up to 20 problems, by physical line number. Codes: `invalid_json`, `invalid_line
 {"id": "batch_req_…", "custom_id": "q-002", "response": null, "error": {"code": "batch_cancelled", "message": "…"}}
 ```
 
-`request_counts` is `{total, completed, failed}`. Statuses: `validating`, `in_progress`, `finalizing`, `cancelling`, `completed`, `failed`, `cancelled`, `expired`. Results follow completion order.
+`request_counts` is `{total, completed, failed}`. Lines that never ran appear only in the error file, so `completed + failed` can be less than `total` when a batch is cancelled, expires or stops for budget. Statuses: `validating`, `in_progress`, `finalizing`, `cancelling`, `completed`, `failed`, `cancelled`, `expired`. Results follow completion order; progress follows results that are stored.
+
+Error codes a line can carry in the error file, besides the error an interactive request would get:
+
+| Code | Meaning |
+|---|---|
+| `batch_cancelled` | The batch was cancelled before the line ran. |
+| `batch_expired` | The completion window ended before the line ran. Not charged. |
+| `budget_exceeded` | The batch stopped for budget before the line ran. |
+| `result_unavailable` | The line ran (and may have been charged), but its result couldn't be stored, for example after a gateway restart. Counted as failed. |
+
+A batch itself can end `failed` with `error_code` `submission_interrupted` (a native submission was interrupted; its hold is kept until reconciled), `submission_expired` (above) or `hold_unavailable` (a batch left over from an older release; create it again).
+
+## Cancelling
+
+- **Gateway-run:** no new lines start, running lines finish, and the batch ends `cancelled`. A line waiting to be retried is not sent again.
+- **Native, not yet sent to the provider:** cancelled at once, at no cost.
+- **Native, already sent:** cancelled at the provider; whatever results it returns are collected.
+
+The "jobs at once" slot is freed as soon as you cancel.
 
 ## Limits and errors
 
@@ -76,4 +101,5 @@ Up to 20 problems, by physical line number. Codes: `invalid_json`, `invalid_line
 - The whole batch's maximum cost is checked against every budget when it is created (`429 budget_exceeded`). From v0.8.0, lines that every route would always reject (as an Anthropic or Bedrock route rejects a `strict` tool) aren't counted in it; they are refused one by one, and a batch with such lines is never sent to a provider's native batch API.
 - A line refused for budget stops the batch: it ends `failed` with `budget_exceeded`.
 - Gateway-run lines start only when their route has capacity ([batch scheduling](/docs/administration/batch-scheduling)); while waiting, the batch stays `in_progress`.
+- No line is retried unless you ask: with `omg_retries` set to `1` or `2`, a line that failed with a retryable error (a rate limit, a busy or unavailable provider, a timeout) runs again after 2 then 4 seconds. Each retry is a new attempt, charged on its own. A line refused because the gateway was briefly too busy to admit it or to check it with guardrails (`scope_busy`, `guardrail_unavailable`) is tried again too.
 - At the end of its window no new line starts; running lines finish and the batch ends `expired`, with lines that never ran listed as `batch_expired` at no cost.

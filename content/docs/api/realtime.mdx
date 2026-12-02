@@ -17,6 +17,7 @@ Served on **OpenAI** routes. The guide is [Realtime audio](/docs/using/realtime)
 - The query has `model` once, and nothing else.
 - Before the upgrade, failures are ordinary JSON errors: `401`, `404 model_not_found`, `503 model_temporarily_unavailable` (with `Retry-After`) while every route is cooling down, `400 unsupported_capability`, `429` for budgets and limits, `503` for configuration problems.
 - `X-Session-Id` and `X-Title` headers label the session in Logs.
+- Guardrail rules can't read realtime events. From v0.21.0, a blocking rule that names realtime sessions and refuses what it can't read answers `400 guardrail_not_supported` before the upgrade, and no WebSocket is opened; a rule set to let such content through opens the session and records it as not read. A rule applies to sessions opened after it is saved ([Guardrails](/docs/using/guardrails)).
 
 Refused with `400 unsupported_capability`: the beta interface (`OpenAI-Beta: realtime=v1`), other subprotocols, `POST /v1/realtime/client_secrets` and `POST /v1/realtime/calls`.
 
@@ -49,7 +50,20 @@ Forwarded as received, with the model shown as the gateway name, except: `rate_l
 | Client message size | 1 MiB |
 | Client events per second | 50 (bursts up to 100) |
 
-A session holds one of the gateway's concurrent-request slots for its whole life. Upstream failures close with 1011.
+A session holds one of the gateway's concurrent-request slots for its whole life. A client that reads nothing for 60 seconds is disconnected, as on any connection.
+
+## How a session ends
+
+| End | Close code | Recorded as |
+|---|---|---|
+| Your close frame, with no response in progress | Yours | Succeeded |
+| The connection is lost without a close frame | | Cancelled |
+| A text frame or close reason that isn't valid UTF-8 | 1007, after an `invalid_payload` error event | Failed |
+| Another WebSocket protocol violation | 1002, after a `protocol_error` error event | Failed |
+| An event outside the allowlist ([above](#client-events)) | 1008, after an error event | |
+| An upstream failure | 1011 | Failed |
+
+A response still in progress when the session ends keeps its hold until its cost is known.
 
 ## Accounting
 
