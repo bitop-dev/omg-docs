@@ -58,9 +58,8 @@ Then sign in with that account. Your personal workspace is created, and Admin op
 | **Offer a model in a catalog** | [Catalogs](/docs/administration/catalogs) | A model is enabled, has a route, and is in a catalog or assigned directly. |
 | **Choose default catalogs for each workspace type** | Catalogs › Defaults | Personal, Team and Project each have a default catalog. |
 | **Give people access** | [SSO groups](/docs/administration/sso-groups) or [Users](/docs/administration/people-and-roles) | A group mapping exists, or a second person has a role. |
-| **Watch total spend** (optional) | [Alerts](/docs/administration/alerts#installation-spend) | An Installation spend alert exists. |
 
-Below the checklist, **Platform at a glance** shows users with access, Teams, Projects, ready models, and this month's requests and spend. There is no installation-wide budget: set workspace-type defaults in [Defaults & limits](/docs/administration/limits-and-budgets) if you want hard caps, and an Installation spend alert if you just want to be notified.
+Below the checklist, **Platform at a glance** shows users with access, Teams, Projects, ready models, and this month's requests and spend. There is no installation-wide budget: set workspace-type defaults in [Defaults & limits](/docs/administration/limits-and-budgets) if you want hard caps, and an [Installation spend](/docs/administration/alerts#installation-spend) alert if you just want to be notified of total spend.
 
 ## Then
 
@@ -68,7 +67,8 @@ Below the checklist, **Platform at a glance** shows users with access, Teams, Pr
 2. In **Settings › Email**, set up an SMTP relay so invitations and alerts are emailed. The operator has to approve the relay host and the password's variable on the server first; see [Settings](/docs/administration/settings#email). Send a test.
 3. In **Settings › Data & privacy**, decide on request log retention and, if you will use batches or files, check the storage backend and allow the kinds of file you need.
 4. Make a key in your personal workspace and try a request with the [OpenAI SDK](/docs/using/calling-the-api).
-5. Grant a second Platform Admin. The last active Platform Admin can't be removed, so having two avoids getting stuck.
+5. Grant a second Platform Admin. The last active Platform Admin can't be removed, so having two avoids getting stuck. A second admin is also needed to review [workspace templates](/docs/administration/workspace-templates).
+6. If prompts may contain secrets or personal data, add [guardrail](/docs/administration/guardrails) rules to the workspace-type defaults, starting with Monitor.
 
 <Callout title="No paid requests without you">
   Nothing calls a provider until you enable a connection, a model and a route, and someone sends a request. Saving configuration is not a test of the provider: try a small request with a low budget.
