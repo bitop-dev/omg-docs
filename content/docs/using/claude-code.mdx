@@ -3,7 +3,11 @@ title: Claude Code
 description: Use Claude Code with a workspace API key and the gateway's model names, and what works on each kind of route.
 ---
 
-Claude Code talks to Open Model Gateway through `/v1/messages`, like the Anthropic SDK. Its requests use your workspace's key, models, budgets and limits like any other request, and appear in [Logs](/docs/using/logs) and [Usage and costs](/docs/using/usage-and-costs).
+Claude Code talks to Open Model Gateway through `/v1/messages`, like the Anthropic SDK, and counts tokens through `/v1/messages/count_tokens`. Its requests use your workspace's key, models, budgets, limits and guardrails like any other request, and appear in [Logs](/docs/using/logs) and [Usage and costs](/docs/using/usage-and-costs).
+
+<Callout title="Which version you need">
+Use Open Model Gateway v0.22.0 or later with current Claude Code releases. Claude Code 2.1.326 sends a mid-conversation system message on every request, and v0.21.0 and earlier refuse every such request with `400 messages.role`. v0.22.0 accepts it.
+</Callout>
 
 ## Before you start
 
@@ -31,21 +35,41 @@ claude
 
 ## What works where
 
-How much of Claude Code's request the gateway passes on depends on the provider behind the model's route.
+How much of Claude Code's request the gateway passes on depends on the provider behind the model's route. "Dropped" means the gateway checks the field and leaves it out; "Refused" means a `400` naming the field, before anything is held or sent.
 
-| | Anthropic routes | Other routes (OpenAI, OpenRouter, Amazon Bedrock, self-hosted) |
-|---|---|---|
-| Text, ordinary tools, `temperature`, `top_p`, stop sequences | Yes | Yes |
-| `top_k` | Yes | Refused |
-| Prompt caching (`cache_control`) | Yes, when the price includes cache prices (below) | Accepted and left out |
-| Thinking and effort settings, signed thinking history | Yes | Accepted and left out; earlier thinking blocks are removed |
-| Context management, deferred tools, task budgets | Yes | Accepted and left out |
-| Images (base64 PNG, JPEG, GIF or WebP) | Yes, up to 5 MiB each and 20 per request | Refused |
-| Tool results marked as errors (`is_error: true`) | Yes | Refused (`501`) |
-| Structured output, strict tools | Refused | Refused |
-| Server tools (web search, code execution) | Refused | Refused |
+| | Anthropic | OpenAI, OpenRouter | Amazon Bedrock | Self-hosted |
+|---|---|---|---|---|
+| Text, ordinary tools, stop sequences | Yes | Yes | Yes | Yes |
+| Mid-conversation system messages | Yes, in place | Yes, in place | Added to the system prompt | Yes, in place |
+| Prompt caching (`cache_control`, also at the top level) | Yes, when the price includes cache prices (below) | Dropped | Refused | Dropped |
+| Thinking settings | Yes | OpenRouter: mapped to its reasoning setting. OpenAI: dropped | Refused | Dropped |
+| Effort (`output_config.effort`) | Yes | Mapped to the provider's reasoning effort | Dropped | Dropped |
+| Thinking text in replies | Yes, signed | OpenRouter: yes, unsigned. OpenAI: none | Never shown | Yes, unsigned, from servers that return it |
+| Structured output, strict tools | Yes | Yes, mapped to a strict JSON schema | Yes, where the model supports it | Refused |
+| Context management, deferred tools | Yes | Dropped | Refused | Dropped |
+| Task budgets | Yes | Dropped | Dropped | Dropped |
+| Images (base64 PNG, JPEG, GIF or WebP) | Yes | In user turns, when the route allows images | Yes, when the route allows images | In user turns, when the route allows images |
+| Tool results marked as errors | Yes | Text prefixed with `[tool_error]` | Marked as an error | Text prefixed with `[tool_error]` |
+| `top_k` | Yes | Refused | Refused | Refused |
+| Server tools (web search, code execution) | Refused | Refused | Refused | Refused |
 
-Images from URLs are always refused: neither the gateway nor the provider fetches a URL from your request. The whole request body can be up to 2 MiB.
+- Images from URLs are always refused: neither the gateway nor the provider fetches a URL from your request. A request body can be up to 2 MiB, or larger when the extra is images (up to 20 MiB by default). Which routes allow images is set by an administrator per route.
+- `temperature`, `top_p` and `top_k` are refused under `anthropic-version: 2026-10-21`, the version current Anthropic SDKs send, as Anthropic's own API does. Under `2023-06-01` they work as in the table.
+- On Bedrock, set `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1`. Claude Code then sends its mid-conversation system message without a cache hint, which Bedrock would refuse. Bedrock still refuses the thinking settings Claude Code sends by default, so Claude Code in its default configuration is refused on Bedrock routes.
+
+### Mid-conversation system messages
+
+Claude Code places a `role: "system"` message inside `messages`. The gateway accepts it on `/v1/messages`, `/v1/messages/count_tokens` and Message Batches lines when it follows a user message and is the last message or comes right before an assistant message. Its content is a string or text blocks. Guardrail rules read it as system text.
+
+A session that changes effort or tools mid-way, or scopes a note to one turn, can send extra parts in that message: a per-message effort, `clear_at`, or tool additions and removals naming a tool declared in `tools`. Anthropic routes pass each on when the request's `anthropic-beta` header carries that part's beta. Without the beta, on other routes, and on Message Batches lines, the request is refused with `400` naming the part.
+
+### Thinking on OpenAI-style routes
+
+On OpenAI and OpenRouter, the gateway maps effort to the provider's reasoning effort, and on OpenRouter also maps `thinking` to its reasoning setting. `thinking: {"type": "between_tools"}` counts as thinking turned off there. A model that doesn't support the setting refuses it with `400`; the gateway doesn't retry without it.
+
+Thinking text from OpenRouter and from self-hosted servers comes back as `thinking` blocks without a signature. These routes remove such blocks when Claude Code sends them back. If you move a conversation that holds them to an Anthropic model, Anthropic refuses it (`400 thinking`), because it needs the signature: start a new conversation, or clear the history, when you switch.
+
+Structured-output schemas must meet the provider's strict-mode rules. A model that declines a structured-output request returns `stop_reason: "refusal"` with no content.
 
 ### Beta headers
 
@@ -53,18 +77,25 @@ Claude Code sends `anthropic-beta` headers. On Anthropic routes the gateway pass
 
 ### Prompt caching and prices
 
-On an Anthropic route, a request with cache hints needs a price that states the cache read price and the cache write price for each time-to-live it asks for (5 minutes, the default, or 1 hour). Without them it is refused with `400`, naming `cache_control`, before anything is held or sent. If that happens, ask a Platform Admin to publish a price with cache prices; see [Pricing](/docs/administration/pricing).
+On an Anthropic route, a request with cache hints, on blocks or at the top level, needs a price that states the cache read price and the cache write price for each time-to-live it asks for (5 minutes, the default, or 1 hour). Without them it is refused with `400`, naming `cache_control`, before anything is held or sent. If that happens, ask a Platform Admin to publish a price with cache prices; see [Pricing](/docs/administration/pricing).
+
+## Counting tokens
+
+Claude Code asks `/v1/messages/count_tokens` how long a conversation is. It works with the same key and model as `/v1/messages`.
+
+- On an Anthropic route the answer is Anthropic's own count. On every other route it is the gateway's estimate, about four bytes of text per token, which can differ from the model's real count. The `x-omg-token-count` response header says which: `provider`, or `estimate; method=utf8-bytes-div-4`.
+- A count is never billed, isn't listed in Logs and doesn't use your budget or request rate. It has its own limit per key (60 a minute by default), and answers `429` beyond it.
+- Where the gateway would estimate, a request with an image is refused with `400`, and Claude Code falls back to its own estimate.
+
+See [Count tokens](/docs/api/count-tokens) for the details.
 
 ## Budgets and limits
 
 - `max_tokens` is required, as in Anthropic's API, and includes any thinking budget. The gateway holds the most the request could cost against every budget that applies.
 - A long conversation that no longer fits the model answers `400 invalid_request_error` with `prompt is too long`, so Claude Code can compact it. A provider that is overloaded answers `529`; rate limits answer `429`.
 - Budget refusals carry `x-should-retry: false`, so Claude Code doesn't keep retrying them. See [Retries and errors](/docs/using/calling-the-api#retries-and-errors).
+- Your workspace's [guardrails](/docs/using/guardrails) apply to Claude Code's requests too. Coding traffic often contains strings that look like secrets or card numbers, so a rule that blocks them can refuse a request.
 
-## Not available yet
+## How this was tested
 
-- `/v1/messages/count_tokens`.
-- Thinking and structured output on routes that aren't Anthropic's.
-- Anthropic SDK and Claude Code releases that send an API version other than `anthropic-version: 2023-06-01`.
-
-The gateway's support is checked against the Messages protocol and Claude Code's request format in automated tests; it hasn't been certified against every Claude Code release.
+The gateway's handling of Claude Code is tested against Claude Code 2.1.326's recorded requests and through the official Anthropic SDKs, with mock providers. It hasn't been certified in a run with the real Claude Code client and paid providers.
