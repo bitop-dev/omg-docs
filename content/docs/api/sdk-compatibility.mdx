@@ -3,4 +3,38 @@ title: SDK compatibility
 description: Which official OpenAI and Anthropic SDKs every endpoint is tested with, and where to find what each route accepts, drops and refuses.
 ---
 
-This page is being written for Open Model Gateway v0.22.0.
+Open Model Gateway is meant to be called with the official OpenAI and Anthropic SDKs, pointed at your gateway's address with a workspace API key ([Calling the API](/docs/using/calling-the-api)). From v0.22.0, the gateway's tests check every field those SDKs document for every endpoint they cover, through the SDKs themselves.
+
+## What is tested
+
+| SDK | Version at v0.22.0 | Endpoints |
+|---|---|---|
+| OpenAI Node | 7.63.0 | Models, Chat Completions, Responses, Embeddings, Files, Batches, Images (generations and edits), Audio (transcriptions and speech), Videos, and the Realtime routes the gateway refuses |
+| OpenAI Python | 3.51.0 | The same |
+| Anthropic TypeScript | 1.13.0 | Messages and Count tokens |
+| Anthropic Python | 2.13.0 | The same |
+
+- **Every field has an outcome.** For each request field an SDK documents, the gateway's repository records what happens: accepted (and what reaches the provider), refused (with the error the SDK raises), or not applicable. Outcomes are sent through both SDKs and checked in the gateway's CI on every change; the few that can't be (for example a field the SDK can't send as written) name the gateway test that proves them.
+- **New SDK fields can't slip through.** When a new SDK release documents a field that has no recorded outcome, the gateway's CI fails until one is added.
+- **Every public `/v1` route is listed.** [Rerank](/docs/api/rerank) and [System One](/docs/api/system-one) are listed as not applicable: no SDK in scope has these calls. The Realtime WebSocket session is checked by its own tests.
+- **Claude Code.** Two request shapes recorded from Claude Code 2.1.326 are part of the Messages tests. No certified run with the real Claude Code client has been made; see [Claude Code](/docs/using/claude-code).
+- **Against a mock provider.** The tests run the real gateway in front of a mock upstream, not a paid provider. They show what the gateway accepts and sends, not what a particular provider or model then does with it.
+
+For the Anthropic SDKs, the tests cover the `messages` namespace, and of the `beta` namespace only the fields Claude Code sends.
+
+## Options that ask for nothing
+
+Where an SDK documents an option the gateway doesn't run, the gateway accepts it when it asks for nothing: `null`, and for a few options a default that states what the gateway does anyway (for example `store: false` or `service_tier: "auto"`). Such an option is never forwarded to the provider, and any other value is refused with `400`, naming it. Each endpoint's page lists these options: [Chat Completions](/docs/api/chat-completions#options-taken-as-leaving-them-out), [Responses](/docs/api/responses#options-taken-as-leaving-them-out), [Messages](/docs/api/messages#options-taken-as-leaving-them-out), [Images](/docs/api/images).
+
+## Where to look up a field
+
+This reference describes each endpoint in plain terms. For the exact outcome of one field, the gateway's repository has two documents for each release:
+
+- **The protocol matrix**, [`docs/protocol-matrix.md`](https://github.com/bitop-dev/open-model-gateway/blob/v0.22.0/docs/protocol-matrix.md): what each route accepts, drops and refuses, per provider.
+- **The SDK inventory**, [`docs/sdk-inventory/`](https://github.com/bitop-dev/open-model-gateway/tree/v0.22.0/docs/sdk-inventory): one file per endpoint, with every SDK field, its outcome and the test that proves it.
+
+Read the documents at the tag of the release you run; these links are for v0.22.0. The [OpenAPI documents](/docs/api/management-api#openapi-documents) describe the same routes in machine-readable form.
+
+## Using another client
+
+Other OpenAI- or Anthropic-compatible clients usually work too, but aren't tested. A field the gateway doesn't support is refused with an error naming it, never silently dropped, so a client that sends something unexpected finds out at once.

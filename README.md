@@ -6,7 +6,7 @@ These pages are for the people who call models through the gateway, the administ
 
 A static site: [Fumadocs](https://fumadocs.dev) on Next.js with `output: "export"`, TypeScript and Tailwind CSS v4, served by nginx in a container. Search is Fumadocs' built-in static index, searched in the browser. No tracking, no cookies, no external fonts or CDNs: Inter is self-hosted.
 
-The **API reference** (`content/docs/api/`) is hand-written MDX. Open Model Gateway has no OpenAPI document yet; when it has one, the reference can be generated from it as the Grounded docs do.
+The **API reference** (`content/docs/api/`) is hand-written MDX. Since v0.10.0 the gateway repository also carries OpenAPI 3.1 documents for the inference and management APIs (`docs/openapi/inference.openapi.json` and `docs/openapi/management.openapi.json`, generated from its route policy and checked against its handlers; the gateway doesn't serve them), and from v0.22.0 an SDK inventory (`docs/sdk-inventory/`) and protocol matrix (`docs/protocol-matrix.md`) say what each route accepts, drops and refuses. The reference stays hand-written for its readers; check it against those documents at the release's tag and link to them for the exact per-field detail.
 
 ## Local development
 
