@@ -25,6 +25,8 @@ Open the route from its model's page: **Admin › Models › *model* › *route*
 
 When a gate closes, lines already running finish. Nothing is resent or retried.
 
+A [drained](/docs/administration/models-and-routes#drain-a-route-or-a-connection) route, or one cooling down after failures, starts no new batch line either: its lines wait until it takes requests again.
+
 "Live traffic" is the gateway's own count of requests in flight on that route, shared by every gateway process. Requests that reach the server without going through the gateway aren't counted: use the server load signal for those.
 
 ### Server load signal
@@ -38,8 +40,9 @@ Give a **Server metrics URL** and the gateway reads the model server's vLLM-comp
 | **Pause if KV cache use > (%)** (1 to 100) | `vllm:kv_cache_usage_perc` (older servers: `vllm:gpu_cache_usage_perc`), the highest engine. |
 
 - The address must be the base of an endpoint approved in `GATEWAY_LOCAL_UPSTREAMS`, without its final `/v1`, followed by `/metrics`: for the approved base `http://models.example.internal:8000/v1`, that is `http://models.example.internal:8000/metrics`. Any other address is refused when you save.
-- It is fetched with the endpoint's pinned addresses, with no redirects, proxies, retries or credentials, a 2-second deadline and a 1 MiB limit. Each gateway process reuses a reading for 5 seconds.
-- **It fails closed.** If the server can't be read, or a gauge you set a limit for is missing, the route pauses as **Server metrics unavailable** and shows the error.
+- It is fetched with the endpoint's pinned addresses, with no redirects, proxies or retries, a 2-second deadline and a 1 MiB limit. Each gateway process reuses a reading for 5 seconds.
+- **Metrics credential** (optional), for a `/metrics` behind an authenticating proxy: a **Bearer token**, or **Basic (username and password)**. Like a connection's credential, the secret is an `env:` reference to a variable the operator puts on the server and lists in `GATEWAY_SECRET_ENV_ALLOWLIST`, such as `env:METRICS_TOKEN`; you never paste the value. The route page shows only the kind and a basic username. The credential is sent only to this metrics URL, and over plain HTTP only to an approved private address. The stored credential is kept while the URL stays the same; changing the URL means naming the credential again, or removing it.
+- **It fails closed.** If the server can't be read, or a gauge you set a limit for is missing, the route pauses as **Server metrics unavailable** and shows the error. A `401` or `403` shows as the credential refused, and a reference the server can't resolve as unavailable.
 
 ### Time windows
 
@@ -63,6 +66,12 @@ vLLM started with `--scheduling-policy priority` serves requests with a lower `p
 When several batches wait for one route, the next free slot goes to the workspace with the fewest batch lines running on it, then the workspace served least recently; within a workspace, to the batch with the fewest lines running, then the one served least recently. One huge batch can't starve the others.
 
 A line's route is chosen with the model's routing policy, then fixed: a line never fails over after it starts, and a busy route never spills its lines onto another, possibly paid, route. A batch that uses several models progresses on each route independently. From v0.8.0 the gateway doesn't pick a route that would always reject a line when another route of the model would accept it, and a line whose route can't be planned because of a database or timeout problem waits, up to its completion window, instead of failing at once.
+
+## Holds and cancellation
+
+A gateway-run batch holds budget for its lines when it is created. Each line is priced with the route its model's routing policy would choose, so a model with routes at different prices holds what its chosen route costs, and a large batch can be refused for its budget before it starts. As each line starts, its share of that hold moves to the line, which settles at its own cost.
+
+People can cancel a batch at any time. Lines not yet started never start, including a retry waiting for its backoff; running lines finish and are charged. If the batch finished before the cancel arrived, the cancel is refused with `400 batch_not_cancellable`.
 
 ## What people see
 
@@ -88,4 +97,4 @@ Overnight on weekdays, at most 4 batch lines run at once. They pause while 2 or 
 
 ## Monitoring
 
-New metrics: `gateway_batch_route_lines{provider,state}` (waiting and running lines), `gateway_batch_paused_routes{reason}` and `gateway_batch_route_pauses_total{reason}`. The settings are also in the management API: `GET` and `PUT /api/v1/platform/deployments/{id}/batch-scheduling`.
+Metrics: `gateway_batch_route_lines{provider,state}` (waiting and running lines), `gateway_batch_paused_routes{reason}` and `gateway_batch_route_pauses_total{reason}`. The settings are also in the management API: `GET` and `PUT /api/v1/platform/deployments/{id}/batch-scheduling`. Through an admin API token, naming a metrics credential also needs the `catalog:write` scope.
