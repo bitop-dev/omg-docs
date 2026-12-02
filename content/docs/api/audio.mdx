@@ -50,7 +50,7 @@ The gateway measures WAV, MP3, Ogg and FLAC files itself before sending them, an
 
 The response is the audio itself, streamed as it arrives, with `Content-Type` `audio/mpeg`, `audio/wav`, `audio/opus` or `audio/pcm`. If the provider fails after audio has started, the transfer is cut off rather than ended cleanly. Output is limited to 64 MiB. Closing the connection cancels the provider's request; the attempt keeps its hold, because the provider may still charge.
 
-Speech is valued from the exact number of input characters. Providers don't report usage on this route.
+Speech is valued from the exact number of input characters. Providers don't report usage on this route. Guardrail rules don't check speech requests.
 
 ## Providers
 

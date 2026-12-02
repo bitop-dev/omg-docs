@@ -26,7 +26,7 @@ Other fields, including `return_documents` and object documents, are refused.
 {"object": "list", "id": "…", "model": "example/rerank", "results": [{"index": 0, "relevance_score": 0.91}, {"index": 2, "relevance_score": 0.77}], "usage": {"total_tokens": 31}}
 ```
 
-Results keep the provider's order, with unique indices into your `documents`. Documents are never echoed back. `usage` includes only counts the provider reported (`total_tokens`, `search_units`).
+Results keep the provider's order, with unique indices into your `documents`. Documents are never echoed back. `usage` includes only counts the provider reported (`total_tokens`, `search_units`). Guardrail rules don't check rerank requests.
 
 On SGLang the gateway asks for every document's score, then sorts by score and applies `top_n` itself, so every document's input tokens are counted. If the server doesn't report tokens for every document, the input count stays unknown.
 
