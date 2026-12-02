@@ -25,6 +25,7 @@ Each line is one request, in JSON Lines:
 - Each body follows the same rules as an interactive request to that endpoint, without streaming. Every line needs a model with a price.
 - The output maximum works as in interactive requests: Chat Completions and Responses lines may leave it out and get the model's output ceiling, Messages lines need `max_tokens`, and a maximum you give must be within the model's ceiling.
 - Embeddings lines return float vectors only: `encoding_format: "base64"` is refused.
+- Messages lines may carry base64 images and mid-conversation system messages, as interactive Messages requests do; Chat Completions and Responses lines can't carry images, and no line can reference a stored file by `file_id`. Messages lines can't use the beta parts of a mid-conversation system message, because a line has no `anthropic-beta` header.
 - `custom_id` must be unique. Up to 50,000 lines, each up to 4 MiB.
 
 ## Create and follow a batch
@@ -57,6 +58,8 @@ Statuses are `validating`, `in_progress`, `finalizing` and `cancelling`, then `c
 | `omg_mode` | `auto` (default), `gateway` | `gateway` always runs the batch line by line, even when a native batch API could take it. |
 | `omg_retries` | `0` (default), `1`, `2` | Retries lines that failed with a retryable error (rate limit, provider unavailable, timeout), after 2 then 4 seconds. Each retry is a new attempt with its own cost. |
 
+A line the gateway was too busy to admit (`scope_busy`) counts as retryable too. A line the gateway was briefly too busy to [check against guardrails](/docs/using/guardrails) is tried again a few times without using up a retry.
+
 ## Results
 
 When the batch ends, `output_file_id` holds the successful lines and `error_file_id` everything else. Each exists only if it has at least one line. Download them like any file:
@@ -73,24 +76,29 @@ Each line has your `custom_id` and either the response (`status_code`, `body`) o
 
 What happens next depends on how the batch runs:
 
-- **Gateway-run**: no new lines start, running lines finish, and the rest are listed in the error file as `batch_cancelled`.
+- **Gateway-run**: no new lines start, running lines finish, and the rest are listed in the error file as `batch_cancelled`. A line waiting to retry isn't sent again.
 - **Native, not yet sent to the provider**: cancelled at once, at no cost.
 - **Native, already sent**: cancelled at the provider; whatever results it returns are collected.
+
+A batch that finished just before your cancel arrived can't be cancelled: the answer is `400 batch_not_cancellable`. Its results stand.
 
 ## When a batch stops early
 
 - **Budget**: if a line would go over a budget, the batch stops and ends `failed` with `budget_exceeded`. Finished lines keep their results; lines that never ran are listed with `budget_exceeded`.
+- **Guardrails**: a line a [guardrail](/docs/using/guardrails) rule refuses fails with the same error as an interactive request, in the error file; the rest of the batch goes on. A line whose response a rule withholds is charged and isn't run again.
 - **Time**: when the completion window ends, no new line starts. Running lines finish, and the batch ends `expired` with its partial results. Lines that never ran are listed as `batch_expired` and cost nothing. A line the gateway can't plan because of a lasting storage problem or timeout waits, at most until the window ends, rather than failing at once.
 
 ## Waiting for capacity
 
 Gateway-run lines start only when their route has room. Each route runs at most 2 batch lines at once unless an administrator changed it, and a route can also give way to live traffic, watch its server's load, or only run at certain hours (see [Batch scheduling](/docs/administration/batch-scheduling)). A batch with lines held back and none running shows **Queued — waiting for capacity** and the reason; the **Scheduling** section of its page shows each model's reason and the batch's place in that route's queue. A batch that is waiting like this isn't counted as stalled, unless the reason is that the server's metrics can't be read.
 
+If an administrator has drained a route (taken it out of new requests for a while), its lines wait for the drain to end. A native batch waits too, but only while its whole completion window and an hour to collect the results still fit before its deadline: one that can't be sent within about an hour of its creation fails with `submission_expired`, with nothing sent and nothing charged.
+
 For a route that only runs batches at night, ask for a longer window: `completion_window` can be `24h` (the OpenAI value), `48h`, `72h` or `168h`. Anything but `24h` always runs through the gateway.
 
 ## Costs
 
-When it is created, a batch holds the sum of what every line could cost, and checks it against every budget at once. Lines that no route of their model could ever serve (for example, a tool feature the provider doesn't support) are left out of the hold, and are refused when their turn comes, without being sent; a batch with such lines always runs through the gateway. Gateway-run lines are each charged at standard prices from their own usage; the rest of the hold is released when the batch ends. A native batch is charged once from the provider's reported usage, at the route's batch prices when it has them (the batch shows **Batch prices**), or at standard prices (**No batch price**).
+When it is created, a batch holds the sum of what every line could cost on the route chosen for it, and checks it against every budget at once. Lines that no route of their model could ever serve (for example, a tool feature the provider doesn't support) are left out of the hold, and are refused when their turn comes, without being sent; a batch with such lines always runs through the gateway. Gateway-run lines are each charged at standard prices from their own usage; the rest of the hold is released when the batch ends. A native batch is charged once from the provider's reported usage, at the route's batch prices when it has them (the batch shows **Batch prices**), or at standard prices (**No batch price**).
 
 ## In the dashboard
 
@@ -115,3 +123,4 @@ Owners', admins' and service-account keys see every batch either way. In both mo
 - Results follow completion order.
 - Native batches never fail over to another route, and native OpenAI batches always use Chat Completions upstream for chat-like lines.
 - A mixed-model batch always runs through the gateway, even if every model has a native batch API. So does a Messages batch with prompt-caching hints.
+- A native batch's lines can't be read by guardrail rules. While a rule that blocks or redacts input, or blocks or stops responses, applies to your workspace, creating a native batch is refused with `400 guardrail_not_supported`: set `omg_mode` to `gateway`.
