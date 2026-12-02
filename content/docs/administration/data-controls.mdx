@@ -20,7 +20,9 @@ Anyone signed in can download what the gateway holds about them from **Your prof
 - the request records of their keys, with estimated cost and the app and session labels their tools sent;
 - their own audit entries;
 - the list of files they uploaded;
-- from v0.9.0, their [access requests](/docs/administration/teams-and-projects#access-requests), with the reasons they gave.
+- their [access requests](/docs/administration/teams-and-projects#access-requests), to join a workspace or for a model, with the reasons they gave.
+
+It doesn't contain [access reviews](/docs/administration/access-reviews) that covered them, which are kept for the installation's records.
 
 Requests and audit entries cover a date range they choose, up to 93 days (the last 30 by default). They include activity in workspaces the person has since left. Each list is capped (50,000 requests, 10,000 of anything else) and marked `truncated` when the cap is reached; a shorter range then gets the rest.
 
@@ -52,7 +54,8 @@ Only copies under the person's current address are found: an address an admin or
 - the user id, as the pseudonymous reference that costs, prices, requests and the audit log point to (none of that history is rewritten);
 - the link to their identity provider account, so the account can't silently link again;
 - request metadata, which follows [request log retention](/docs/administration/settings#data--privacy);
-- file contents, until the files expire.
+- file contents, until the files expire;
+- [access review](/docs/administration/access-reviews) items and decisions about them or by them, and the [workspace templates](/docs/administration/workspace-templates) they wrote, reviewed or applied, by user id. These show the role, workspace and who decided, as the audit log does, but no name or email.
 
 ## Legal holds
 
@@ -97,8 +100,10 @@ Holds are released, never deleted: a released hold stays listed under **Include 
 | Request records: model, tokens, cost, times, workspace, key | As long as the database keeps their month | An operator archiving whole months past the configured history retention | Archiving a month with held records is refused |
 | Request details: error code, latency, session and app labels | Until [request log retention](/docs/administration/settings#data--privacy), if set | Compaction, hourly | Kept |
 | Prices, holds and the cost ledger | Never removed by the gateway | Only with their history month | As above |
+| Guardrail decisions: rule, category, outcome and a count, never text | As long as the database keeps their month | An operator archiving guardrail months | Archiving a month with held decisions is refused |
+| Access reviews, workspace templates and their records | Never removed by the gateway | — | — |
 | Audit log | Until an operator archives its month; the gateway never removes it | An operator archiving audit months. An off-host copy can be kept with [audit export](/docs/self-hosting/audit-export) | Archiving a month with held events is refused |
-| Stored files | Per kind of file ([Storage](/docs/administration/settings#storage)) | Expiry; members and workspace admins can also delete them | Expiry waits; deliberate deletes don't |
+| Stored files, including finished videos | Per kind of file ([Storage](/docs/administration/settings#storage)) | Expiry; members and workspace admins can also delete them | Expiry waits; deliberate deletes don't |
 | A departed person's identity | 30 days after access ends | The account cleanup, or **Remove personal data now…** | Kept |
 | Ended dashboard sessions; expired sign-in attempts | 30 days; until they expire | Maintenance | Still removed: they hold a browser label and times, not activity |
 | Prompts and responses | Never stored | — | — |

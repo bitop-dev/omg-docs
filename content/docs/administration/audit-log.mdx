@@ -9,9 +9,9 @@ description: Every administrative change and sign-in synchronisation, recorded i
 
 ## What is recorded
 
-Every change made through the dashboard, the management API or SCIM is written to the audit log in the same database transaction as the change itself, so a change can't happen without its record. Each entry has the time, the actor, the action, the target and typed details, such as a role, a period or a count. From v0.8.0, a change made with an [admin API token](/docs/administration/admin-api-tokens) also records the token's id. Entries never contain prompts, responses, credentials, email bodies or secret references.
+Every change made through the dashboard, the management API or SCIM is written to the audit log in the same database transaction as the change itself, so a change can't happen without its record. Each entry has the time, the actor, the action, the target and typed details, such as a role, a period or a count. A change made with an [admin API token](/docs/administration/admin-api-tokens) also records the token's id. Entries never contain prompts, responses, credentials, email bodies or secret references.
 
-Examples of actions, by area:
+Examples of actions, by area (actions with no actor, such as a scheduled run, show **System**):
 
 | Area | Actions |
 |---|---|
@@ -19,12 +19,16 @@ Examples of actions, by area:
 | Sessions | `session.revoked` and `session.others_revoked` (someone signed out one or all of their other sessions, with the count), `user.sessions_revoked` (an admin signed a person out everywhere, with the count) |
 | Data controls | `subject.exported` (someone downloaded their own data), `user.exported` (an admin exported a person's record), `user.personal_data_removed`, `legal_hold.placed`, `legal_hold.released` |
 | Workspaces | `workspace.created`, `workspace.updated`, `workspace.discoverability_set`, `workspace.manual_membership_set`, `workspace.manual_membership_revoked`, `invitation.created`, `invitation.accepted`, `invitation.revoked`, `service_account.created`, `service_account.updated` |
-| Access requests | `access_request.created`, `access_request.approved`, `access_request.denied`, `access_request.withdrawn`, `access_request.expired`, `access_request.applied` (never the reason text) |
+| Access requests | `access_request.created`, `access_request.approved`, `access_request.denied`, `access_request.withdrawn`, `access_request.expired`, `access_request.applied` (never the reason text), for requests to join and requests for a model |
+| Access reviews | `access_review.created`, `access_review.started_by_schedule`, `access_review.closed`, `access_review.exported`, `access_review.decided`, `access_review.reviewer_assigned`, `access_review_schedule.created`, `.changed`, `.paused`, `.resumed`, `.deleted`, `.run_skipped`. A removal also records its own event, such as `workspace.manual_membership_revoked`, `role.revoked` or `key.revoked` |
+| Workspace templates | `workspace_template.created`, `workspace_template.version_created`, `workspace_template.reviewed`, `workspace_template.published`, `workspace_template.retired`, `workspace_template.applied` |
 | Keys | `key.created`, `key.rotated`, `key.disabled`, `key.enabled`, `key.revoked` |
 | Models | `provider.created`, `provider.updated`, `model.created`, `model.updated`, `deployment.created`, `price.created`, `routing.model_updated`, `routing.deployment_updated`, `model.granted`, `model.grant_revoked` |
+| Routes | `configuration.updated` (enable, disable or restore, with the revision), `configuration.bulk_disabled` (each route's outcome), `routing.drain_set`, `routing.drain_changed`, `routing.drain_cleared` (with the reason), `deployment.image_input_changed`, `deployment.document_input_changed`, `deployment.video_options_changed` |
+| Guardrails | `guardrail_policy.updated`: the layer, its rules, actions and modes, and a count of custom patterns and rubrics, never their text |
 | Catalogs | `catalog.created`, `catalog.updated`, `catalog.deleted`, `catalog.models_replaced`, `catalog.type_defaults_replaced`, `catalog.override_replaced`, `catalog.override_reset` |
 | Limits | `policy.type_updated`, `policy.override_updated`, `policy.override_reset`, `policy.local_updated`, `policy.key_updated`, `policy.installation_removed` (the v0.4.0 upgrade, one-time, recording the removed installation policy and budgets) |
-| Spending | `cost_center.created`, `cost_center.updated`, `cost_center.archived`, `alert_rule.created`, `alert_rule.updated`, `alert_rule.deleted`, `provider_cost.imported`, `provider_cost.mapped`, `provider_cost.reconciled` |
+| Spending | `cost_center.created`, `cost_center.updated`, `cost_center.archived`, `alert_rule.created`, `alert_rule.updated`, `alert_rule.deleted`, `provider_cost.imported`, `provider_cost.mapped`, `provider_cost.reconciled`, `usage.free_price_resolved` and `usage.batch_envelope_resolved` (counts and the reason given) |
 | Scheduled reports | `report_schedule.created`, `report_schedule.updated`, `report_schedule.paused`, `report_schedule.resumed`, `report_schedule.authority_paused`, `report_schedule.deleted`, `report.generated`, `report.generation_failed`, `report.delivery_outcome` |
 | Alert webhooks | `alert_webhook.created`, `alert_webhook.updated`, `alert_webhook.disabled`, `alert_webhook.deleted`, `alert_webhook.tested`, `alert_webhook.failed`, `alert_webhook.exhausted` |
 | Admin API tokens | `admin_token.created`, `admin_token.revoked` |
