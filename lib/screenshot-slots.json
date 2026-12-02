@@ -413,5 +413,71 @@
       "admin-team-discovery"
     ],
     "alt": "Chemistry Teaching's General tab in Admin: name and cost center under Administrative settings, Discovery with Discoverable \"Yes\" and Hide from discovery, and the Danger zone with Disable workspace."
+  },
+  "workspace-guardrails": {
+    "files": [
+      "workspace-guardrails"
+    ],
+    "alt": "Chemistry Teaching's Guardrails settings: what is checked, then the rules in effect, each with who set it: the Team default's secrets rule blocking input and its personal-data rule for payment cards, IBANs and US SSNs, tightened here to block, and this workspace's own rule that redacts student ID numbers."
+  },
+  "workspace-guardrail-rule": {
+    "files": [
+      "workspace-guardrail-rule"
+    ],
+    "alt": "The Add rule dialog for a personal-data rule: Email ticked, the Redact action replacing matches in users' own text on every turn, generation requests ticked, responses not checked, and content the rule can't read refused."
+  },
+  "request-guardrail-refused": {
+    "files": [
+      "request-guardrail-refused"
+    ],
+    "alt": "A request's page with the status Refused by guardrails: no attempts and no cost, and under Guardrail decisions the Team default's secrets rule, blocked on input with one match. The matched text is not shown."
+  },
+  "admin-guardrails": {
+    "files": [
+      "admin-guardrails"
+    ],
+    "alt": "Admin Settings, Guardrails: the Team default with a secrets rule that blocks and a personal-data rule that monitors input and responses, and below it the detectors the gateway runs and where each sends text."
+  },
+  "admin-team-guardrails": {
+    "files": [
+      "admin-team-guardrails"
+    ],
+    "alt": "Chemistry Teaching's Guardrails tab in Admin: no platform override, the workspace's own rules shown read-only, and this month's decision counts by outcome and category."
+  },
+  "review-access": {
+    "files": [
+      "review-access"
+    ],
+    "alt": "Review access with the open Q4 2026 access review: Chemistry Teaching's members and keys, each with the actions that apply to it: Keep, Remove, or Flag for identity provider for access that comes from a group."
+  },
+  "admin-access-reviews": {
+    "files": [
+      "admin-access-reviews"
+    ],
+    "alt": "Admin Access reviews: an open quarterly review covering memberships, keys and platform roles with its due date, a closed review, and the Schedules section with a quarterly schedule, its next start and its last run."
+  },
+  "admin-access-review": {
+    "files": [
+      "admin-access-review"
+    ],
+    "alt": "An access review's page: counts of undecided, kept, removed and flagged items and those with no reviewer, Export CSV and Close review, and the items with their reviewer: automatic, No reviewer, or Owners and admins for keys, which show only the start of their id."
+  },
+  "admin-workspace-template": {
+    "files": [
+      "admin-workspace-template"
+    ],
+    "alt": "A workspace template's page: version 1, published by another admin, offering Create workspace and Retire, and version 2, written by the viewer and waiting for review, with Approve disabled because nobody approves their own version."
+  },
+  "workspace-model-request": {
+    "files": [
+      "workspace-model-request"
+    ],
+    "alt": "Chemistry Teaching's Models page as a member who can't add models: one model available to add offers Request, and another shows Requested while his request waits for an owner or admin."
+  },
+  "admin-route-drain": {
+    "files": [
+      "admin-route-drain"
+    ],
+    "alt": "A route's page in Admin while it is drained: the reason, the end time and who drained it, \"Drained · takes no new requests\", and the route's health in words. The route is still enabled."
   }
 }
