@@ -18,7 +18,7 @@ Periods are UTC calendar days, from 1 to 93 days, and the default is the current
 ## Overview
 
 - **Spend**: the settled cost estimate for the period, with the amount still **on hold** and the number of attempts whose cost is unresolved shown beside it.
-- **Requests** (with the number of upstream attempts) and **Tokens** (input and output).
+- **Requests** (with the number of upstream attempts, and any guardrail detector calls beside them) and **Tokens** (input and output).
 - **Cache hit rate**: cached input as a share of all input, for requests whose provider reports both.
 - **Cost per 1M tokens**: settled cost divided by the tokens of settled requests.
 - **Budgets**, when budgets apply and you may see their use: each budget's current UTC window, spent plus on hold, and when it resets.
@@ -27,15 +27,17 @@ Periods are UTC calendar days, from 1 to 93 days, and the default is the current
 
 Filter by model, API key, member, status or cost, and every figure follows.
 
+**Guardrail detector calls.** A [guardrail](/docs/using/guardrails) rule that asks a detector model makes a billed call for each request it checks. Spend, tokens and holds include these calls, because they are what your requests cost. Request counts don't: **Requests** counts your own requests only, and the detector calls are shown beside it.
+
 ## Explore
 
-**Explore** builds a breakdown: pick a measure (spend, requests, tokens or cache hit rate), group it by model, key, member, provider, cost center or day, and optionally by a second dimension. The top groups are shown with their share of the total, an "other" row for the rest, and a daily series. Grouping by member needs workspace-wide visibility. The table can be exported as CSV.
+**Explore** builds a breakdown: pick a measure (spend, requests, tokens or cache hit rate), group it by model, API key, member, provider, purpose (client requests or guardrail detectors) or day, and optionally by a second dimension. The top groups are shown with their share of the total, an "other" row for the rest, and a daily series. Grouping by member needs workspace-wide visibility. The table can be exported as CSV.
 
 <Screenshot slot="usage-explore" />
 
 ## Cost records
 
-**Cost records** lists individual attempts with their tokens, cost or hold, price version and accounting state, and exports them as CSV, one page of up to 1,000 rows at a time. Unknown values are empty cells, never zeros.
+**Cost records** lists individual attempts, guardrail detector calls included (each names the request it checked), with their tokens, cost or hold, price version and accounting state, and exports them as CSV, one page of up to 1,000 rows at a time. Unknown values are empty cells, never zeros.
 
 ## Holds
 
